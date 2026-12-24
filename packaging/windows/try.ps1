@@ -91,11 +91,17 @@ $p = Start-Islera (Config 'expressive')
 Start-Sleep 8; Picture '2-closed'
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 2; Picture '3-open'
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 2
-[Desk]::Keys($win); Start-Sleep 2; Picture '4-start'
-[Desk]::Keys($esc); Start-Sleep 1
 $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-[Desk]::Click($s.Width / 2, $s.Height - 40, $true); Start-Sleep 2; Picture '5-menu'
-[Desk]::Keys($esc); Start-Sleep 50
+$middle = [int]($s.Width / 2)
+# The dock's first button, with the icons this machine has.
+[Desk]::Click($middle - 194, $s.Height - 29, $false); Start-Sleep 2; Picture '4-start'
+[Desk]::Keys($esc); Start-Sleep 1
+# The island's sections, one after the other.
+[Desk]::Keys($ctrl, $alt, $h); Start-Sleep 1
+foreach ($i in 1..12) { [Desk]::Click($middle - 218 + 36 * $i, 29, $false); Start-Sleep 2; Picture ('tab-{0:00}' -f $i) }
+[Desk]::Keys($ctrl, $alt, $h); Start-Sleep 1
+[Desk]::Click($middle, $s.Height - 40, $true); Start-Sleep 2; Picture '5-menu'
+[Desk]::Keys($esc); Start-Sleep 22
 Stop-Islera 'everything' $p
 
 # The same once more, untouched: what it uses at rest.
@@ -133,6 +139,13 @@ $q = Start-Process $exe '--after', $p.Id -PassThru
 if (-not $p.WaitForExit(15000)) { $wrong.Add('take-over: the one before stayed') }
 Start-Sleep 5
 Stop-Islera 'game' $q
+
+# An island that was put away comes back with its keys.
+$p = Start-Islera (Config 'dark' @{ island = @{ enabled = $false } })
+Start-Sleep 6; [Desk]::Click($middle - 215, $s.Height - 29, $true); Start-Sleep 2; Picture 'away-1'
+[Desk]::Keys($esc); Start-Sleep 1
+[Desk]::Keys($ctrl, $alt, $h); Start-Sleep 2; Picture 'away-2'
+Stop-Islera 'away' $p
 
 $p = Start-Islera (Config 'dark') '--settings'
 Start-Sleep 6; Picture '9-settings'

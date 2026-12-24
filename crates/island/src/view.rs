@@ -640,14 +640,20 @@ impl Look<'_> {
             s.text(now.map_or("–".into(), |n| format!("{n:.0}")), RectF::new(x, r.y, 30.0, r.h), TextStyle::new(14.5, 700).right(), color);
             s.text("FPS", RectF::new(x + 35.0, r.y + 1.0, 26.0, r.h), small, dim);
             // The last seconds, between the lowest and the highest of them.
+            // What isn't known yet is a faint line, not a hole.
             let past = f.map(|f| &f.past).filter(|p| p.len() > 1);
+            let mut unknown = (44.0, r.cy());
             if let Some(p) = past {
                 let low = (p.iter().fold(f32::MAX, |a, b| a.min(*b)) - 8.0).max(0.0);
                 let top = p.iter().fold(0.0_f32, |a, b| a.max(*b)) + 8.0;
                 let step = 44.0 / (crate::model::Frames::PAST - 1) as f32;
                 let left = x + 64.0 + 44.0 - step * (p.len() - 1) as f32;
                 let line: Vec<_> = p.iter().enumerate().map(|(i, v)| (left + i as f32 * step, r.bottom() - 6.0 - (r.h - 12.0) * (v - low) / (top - low))).collect();
+                unknown = (left - x - 64.0, line[0].1);
                 s.path(history_curve(&line), 1.5, color.fade(0.85));
+            }
+            if unknown.0 > 1.0 {
+                s.fill(RectF::new(x + 64.0, unknown.1 - 0.75, unknown.0, 1.5), 0.75, ink.alpha(0.2));
             }
             x += STRIP[0];
         }

@@ -156,7 +156,7 @@ fn a_program_s_icon_comes_to_the_dock_and_hears_its_clicks() {
     std::thread::sleep(Duration::from_millis(300));
     assert!(host.buttons().is_empty());
     assert!(host.sweep());
-    assert!(host.icons().is_empty() && !host.click(&icons[0], Click::Left, (0, 0)));
+    assert!(host.icons().iter().all(|i| i.id != icons[0].id) && !host.click(&icons[0], Click::Left, (0, 0)));
     // Gone, it leaves no window behind.
     drop(host);
     let left = unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) };
