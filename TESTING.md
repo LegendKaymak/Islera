@@ -1,6 +1,6 @@
 # Test
 
-## Islera 2.6.1
+## Islera 2.7.0
 
 Durum (24 Aralık 2026):
 
@@ -13,9 +13,9 @@ Durum (24 Aralık 2026):
 | Yeni animasyonlar | kare kare çizilip gözle denetlendi (`films` örneği) |
 | Gerçek Windows 11'de kullanım | **yapılmadı** |
 
-2.5.1 Windows 11 yapı 26300'de çizim hatası olmadan çalıştı; ilk dakikada 360 MB bellek ve 12,8 sn işlemci süresi kullandı. 2.6.0'dan beri her sürüm GitHub'ın Windows Server 2025 (yapı 26100) makinesinde açılıp deneniyor (packaging/windows/try.ps1): boşta duran ada ve Dock 74 MB, Liquid Glass ile 92 MB; açılış dahil ilk dakikada bir işlemcinin %1,8'i ve %3,5'i. O makinede ekran kartı yoktur, ekran kartı belleği bu sayılara dahil değildir. Çizim komutları artık Wine'ın Direct2D'siyle de denenir. Wine gerçek Windows değildir: Windows.UI.Composition, Liquid Glass'ın efektleri, Explorer ve gerçek uygulamalar orada denenmez. Windows'ta bakılacaklar:
+Bellek, Intel UHD ve NVIDIA ekran kartlı bir dizüstünde (Windows 11 yapı 26300, 1920x1080, %125) ölçüldü; sayılar Görev Yöneticisi'nin gösterdiğidir. 2.6.1: 260 MB. 2.7.0: Dock ile dururken 11 MB, yalnız ada 2 MB; ada, Başlat ve Ayarlar açılırken 45–90 MB. Ayrıca 2.6.1'den beri her sürüm GitHub'ın Windows Server 2025 (yapı 26100) makinesinde açılıp deneniyor (packaging/windows/try.ps1).
 
-- 2.0.1 ya da başka bir eski sürüm çalışırken yeni `islera.exe`'ye çift tıkla. Eskisi kapanmalı, görev çubuğu bir an görünüp yine gizlenmeli, ada "Islera 2.6.1 · Yeni sürüm" demeli.
+- 2.0.1 ya da başka bir eski sürüm çalışırken yeni `islera.exe`'ye çift tıkla. Eskisi kapanmalı, görev çubuğu bir an görünüp yine gizlenmeli, ada "Islera 2.7.0 · Yeni sürüm" demeli.
 - Görev çubuğu gizliyken Discord, Steam gibi uygulamaların simgeleri Dock'ta ya da okun arkasında olmalı. Sol, sağ ve çift tık uygulamanın kendi işini yapmalı; uygulama kapanınca simgesi gitmeli.
 - Görev çubuğu gizliyken tarayıcıda büyük bir dosya indir: Dock'taki simgesinde çubuk ilerlemeli, bitince yeşil onay işareti çıkmalı. Islera'dan önce açılmış uygulamalarda bunun için uygulamayı bir kez yeniden başlatmak gerekebilir.
 - Islera'dan çıkınca (Dock menüsü > Islera'yı kapat) görev çubuğu ve simgelerin hepsi geri gelmeli.
@@ -194,7 +194,7 @@ ayarlar ve bildirim düğmeleri ile konum henüz denenmedi.
 
 ## Ek kontroller
 
-- Ayarlar > Hakkında ekranında Türkçe ve İngilizce sürüm bilgisinin 2.6.1 olduğunu kontrol et. Windows dosya özelliklerinde sayısal ürün sürümü 2.6.1.0 olmalı.
+- Ayarlar > Hakkında ekranında Türkçe ve İngilizce sürüm bilgisinin 2.7.0 olduğunu kontrol et. Windows dosya özelliklerinde sayısal ürün sürümü 2.7.0.0 olmalı.
 
 - Altı dosya ekleyip rafı kaydır. Ses değişmemeli. Dar görünümde Notlar ve açık temada medya düğmesini kontrol et.
 - Dock simgelerini sürükle, sabitle ve yeniden başlat. Sağ tıkla yeni pencere aç, kaydedilmemiş dosyada kapatmayı iptal et. İki farklı DPI ekranında üç kenarı, üzerine gelmeyi, tam ekranı ve otomatik gizlemeyi dene.

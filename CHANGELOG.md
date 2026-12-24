@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.7.0
+
+Memory, measured on a laptop with an Intel and an NVIDIA chip (what Windows'
+Task Manager shows; before: 260 MB)
+
+- With the dock 11 MB at rest, without it 2 MB. While something is open 45 to
+  90 MB, and a few seconds after it closes that is given back.
+- The graphics driver's own helper threads are off: 20 MB less, and a picture
+  takes half the processor time.
+- Icons are read by a small process that ends when it is done. Windows' shell
+  and other programs' extensions no longer stay in Islera's memory, and one that
+  crashes no longer takes Islera with it. The dock's icons are kept too, so
+  they are there at once at the next start.
+- The dock's pictures are kept at the size they are shown.
+- `islera.log` says what the Task Manager shows. `islera.exe --trace` notes
+  every growth of memory as it happens.
+
+Setup
+
+- A step of its own asks whether there is a dock, with what it costs in memory.
+  Windows' taskbar stays unless one chooses the dock.
+
+
 ## 2.6.1
 
 - Icons of older programs were a dot in an empty frame in the Start menu and on

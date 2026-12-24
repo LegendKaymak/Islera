@@ -14,7 +14,7 @@ use hdx_platform_windows::graphics::{Canvas, Glass, Graphics, How};
 use hdx_platform_windows::liquid::{self, Liquid};
 use hdx_platform_windows::log::Work;
 use hdx_platform_windows::window::{self, Event, IslandWindows};
-use hdx_platform_windows::{Handle, Post, Result, taskbar};
+use hdx_platform_windows::{Handle, Post, Result, icons};
 use hdx_renderer::path::Shape;
 use hdx_renderer::{Images, Picture, Scene};
 
@@ -240,7 +240,7 @@ impl StartPart {
         self.moving = true;
         if !new.is_empty() {
             self.asked.extend(new.iter().cloned());
-            taskbar::small_pictures(post.clone(), new, ICON_PX);
+            icons::for_start(post.clone(), new, ICON_PX);
         }
     }
 

@@ -12,6 +12,7 @@ pub mod dialogs;
 pub mod finder;
 pub mod frames;
 pub mod graphics;
+pub mod icons;
 pub mod jumps;
 pub mod leave;
 pub mod liquid;

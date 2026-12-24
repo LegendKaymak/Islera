@@ -8,7 +8,7 @@ use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, FILETIME, Ge
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+use windows::Win32::System::ProcessStatus::{EmptyWorkingSet, GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegDeleteValueW, RegGetValueW,
     RegOpenKeyExW, RegSetValueExW,
@@ -262,6 +262,8 @@ pub fn main_thread() -> Result<MainThread> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Usage {
     pub memory: u64,
+    /// What of it nobody else holds: the figure Windows' Task Manager shows.
+    pub shown: u64,
     pub own: u64,
     pub cpu: u64,
 }
@@ -276,8 +278,19 @@ pub fn own_usage() -> Usage {
         let _ = GetProcessMemoryInfo(me, &mut m, m.cb);
         let (mut a, mut b, mut kernel, mut user) = Default::default();
         let _ = GetProcessTimes(me, &mut a, &mut b, &mut kernel, &mut user);
-        Usage { memory: m.WorkingSetSize as u64, own: m.PagefileUsage as u64, cpu: ms(kernel) + ms(user) }
+        // Windows 10 doesn't know this one.
+        let mut x = PROCESS_MEMORY_COUNTERS_EX2 { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32, ..Default::default() };
+        let shown = if GetProcessMemoryInfo(me, (&raw mut x).cast(), x.cb).is_ok() { x.PrivateWorkingSetSize } else { m.WorkingSetSize };
+        Usage { memory: m.WorkingSetSize as u64, shown: shown as u64, own: m.PagefileUsage as u64, cpu: ms(kernel) + ms(user) }
     }
+}
+
+/// Lets Windows have what lies in memory and isn't being used. What is needed
+/// comes back by itself when it is touched: a few megabytes of the many a
+/// graphics driver fills once and never looks at again.
+pub fn let_go_of_memory() {
+    // SAFETY: our own process.
+    let _ = unsafe { EmptyWorkingSet(GetCurrentProcess()) };
 }
 
 #[cfg(test)]

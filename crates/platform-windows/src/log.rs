@@ -51,8 +51,13 @@ const WORK: [&str; 8] = ["glass", "windows", "icons", "island", "dock", "start",
 static DONE: [(AtomicU64, AtomicU64); WORK.len()] = [const { (AtomicU64::new(0), AtomicU64::new(0)) }; WORK.len()];
 
 pub(crate) fn count(w: Work, took: Duration) {
+    count_many(w, 1, took);
+}
+
+/// `many` of them, which took so long together.
+pub(crate) fn count_many(w: Work, many: u64, took: Duration) {
     let (n, us) = &DONE[w as usize];
-    n.fetch_add(1, Ordering::Relaxed);
+    n.fetch_add(many, Ordering::Relaxed);
     us.fetch_add(took.as_micros() as u64, Ordering::Relaxed);
 }
 

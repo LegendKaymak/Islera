@@ -22,7 +22,7 @@ use hdx_platform_windows::liquid::{self, Liquid};
 use hdx_platform_windows::log::Work;
 use hdx_platform_windows::taskbar::{self, Away, Held, Standing};
 use hdx_platform_windows::window::{self, Event, IslandWindows};
-use hdx_platform_windows::{Handle, Post, Result, finder, log};
+use hdx_platform_windows::{Handle, Post, Result, finder, icons, log};
 use hdx_renderer::path::Shape;
 use hdx_renderer::{Images, Picture, Scene};
 
@@ -638,7 +638,7 @@ impl DockPart {
         let wanted: Vec<String> = self.model.apps.iter().map(|a| a.icon_of.clone()).filter(|i| !i.is_empty() && !self.asked.contains(i)).collect();
         if !wanted.is_empty() {
             self.asked.extend(wanted.iter().cloned());
-            taskbar::pictures(post.clone(), wanted);
+            icons::for_dock(post.clone(), wanted);
         }
     }
 

@@ -72,6 +72,19 @@ shape by a geometric clip. Tint, light and shadow are part of the scene. With
 Windows' transparency effects off, or the low-end profile on, the blur is left
 out and the tint gets denser.
 
+## Memory
+
+Most of what a small program with a graphics device holds is its driver's: some 60 MB that are filled once. Three things
+keep the rest down.
+
+- `crates/platform-windows/src/icons.rs`: the shell is asked for icons by a second process (`islera.exe --pictures`,
+  one line in, one line out) that ends when it is done; the icons themselves lie in `icons` beside the settings.
+- `graphics.rs` creates the device without the driver's own helper threads.
+- Eight seconds after the last thing was closed `system::let_go_of_memory` lets Windows have the pages nobody touches.
+  Those that are needed, 10 MB or so, come back by themselves.
+
+`cargo run -p hdx-platform-windows --example measure` makes each part in a process of its own and writes what it takes.
+
 ## Games
 
 `crates/core/src/game.rs` says whether what fills the screen is a game; `desktop::game_in_front` asks Windows for what it

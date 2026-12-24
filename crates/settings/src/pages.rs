@@ -368,8 +368,6 @@ pub fn use_rows() -> Vec<Row> {
         row("set.hover", toggle!(island.open_on_hover)).note("set.hover.d"),
         row("set.hotkey", toggle!(general.hotkey)).note("set.hotkey.d"),
         row("set.show-media", toggle!(island.show_media)),
-        row("dock.enabled", toggle!(dock.enabled)).note("dock.enabled.d"),
-        row("dock.hide-taskbar", toggle!(dock.hide_taskbar)).note("dock.hide-taskbar.d").when(|c| c.dock.enabled),
     ]
 }
 

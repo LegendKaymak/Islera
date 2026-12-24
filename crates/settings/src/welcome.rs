@@ -1,5 +1,5 @@
-//! The first start, in five steps: the type of island, its colour, its look,
-//! how it moves, and how it behaves. Every choice goes to the live settings, so the real
+//! The first start, in six steps: the type of island, its colour, its look,
+//! how it moves, whether there is a dock, and how it behaves. Every choice goes to the live settings, so the real
 //! island at the top of the screen follows while one chooses.
 //!
 //! The night sky behind it and the pill at the bottom right follow
@@ -22,11 +22,13 @@ pub enum Step {
     Color,
     Look,
     Pace,
+    /// Whether there is a dock below, in Windows' taskbar's place.
+    Dock,
     Use,
 }
 
 impl Step {
-    pub const ALL: [Step; 5] = [Step::Style, Step::Color, Step::Look, Step::Pace, Step::Use];
+    pub const ALL: [Step; 6] = [Step::Style, Step::Color, Step::Look, Step::Pace, Step::Dock, Step::Use];
 
     fn words(self) -> (&'static str, &'static str) {
         match self {
@@ -34,6 +36,7 @@ impl Step {
             Step::Color => ("wel.color", "wel.color.d"),
             Step::Look => ("wel.look", "wel.look.d"),
             Step::Pace => ("wel.pace", "wel.pace.d"),
+            Step::Dock => ("wel.dock", "wel.dock.d"),
             Step::Use => ("wel.use", "wel.use.d"),
         }
     }
@@ -45,6 +48,7 @@ impl Step {
             Step::Color => "wel.s.color",
             Step::Look => "wel.s.look",
             Step::Pace => "wel.s.pace",
+            Step::Dock => "wel.s.dock",
             Step::Use => "wel.s.use",
         }
     }
@@ -56,7 +60,7 @@ impl Step {
     /// The plain rows of this step, so that clicks find them.
     pub fn rows(self) -> Vec<Row> {
         match self {
-            Step::Style | Step::Color | Step::Pace => Vec::new(),
+            Step::Style | Step::Color | Step::Pace | Step::Dock => Vec::new(),
             Step::Look => look_rows(),
             Step::Use => use_rows(),
         }
@@ -122,6 +126,7 @@ impl Draw<'_> {
             Step::Color => self.colors(area),
             Step::Look => self.looks(area),
             Step::Pace => self.paces(area),
+            Step::Dock => self.docks(area),
             Step::Use => {
                 let mut y = area.y;
                 for (i, row) in step.rows().iter().enumerate() {
@@ -262,6 +267,70 @@ impl Draw<'_> {
             let y = r.y + 316.0;
             self.s.text(self.tr.get("wel.pace.own"), RectF::new(r.x + 4.0, y, r.w, 20.0), TextStyle::new(12.5, 400), t.dim());
         }
+    }
+
+    /// Windows' own taskbar or Islera's dock, each shown at the foot of a
+    /// small desk, and what the dock takes.
+    fn docks(&mut self, r: RectF) {
+        let t = self.t;
+        let gap = 14.0;
+        let w = (r.w - gap) / 2.0;
+        for (i, dock) in [false, true].into_iter().enumerate() {
+            let c = RectF::new(r.x + i as f32 * (w + gap), r.y, w, 292.0);
+            let (k, name, note) = if dock { ("dock", "wel.dock.yes", "wel.dock.yes.d") } else { ("bar", "wel.dock.no", "wel.dock.no.d") };
+            let on = self.lit(("dock", k), dock == self.cfg.dock.enabled);
+            let heat = self.heat(("dock", k), c);
+            let from = self.s.cmds.len();
+            self.s.fill(c, 16.0, t.ink.fade(0.055 + 0.055 * on.max(heat)));
+            let d = RectF::new(c.x + 6.0, c.y + 6.0, w - 12.0, 176.0);
+            self.desk(d, 11.0);
+            let look = resolve(&self.cfg.appearance, self.found);
+            if dock {
+                // A little dock in the island's own colours.
+                let b = RectF::new(d.cx() - 92.0, d.bottom() - 42.0, 184.0, 32.0);
+                self.s.fill(b, 11.0, look.tint.alpha(0.86));
+                self.s.stroke(b, 11.0, 1.0, look.ink.alpha(0.14));
+                for (j, color) in [0x4C8DFF, 0x34C98A, 0xFFB340, 0xFF6B6B, 0xA777FF, 0x3CC8E8].into_iter().enumerate() {
+                    self.s.fill(RectF::new(b.x + 9.0 + j as f32 * 28.5, b.y + 5.0, 22.0, 22.0), 6.5, Rgba::rgb(color));
+                }
+                self.s.fill(RectF::new(b.x + 16.0, b.bottom() - 4.0, 8.0, 2.0), 1.0, look.accent);
+            } else {
+                // Windows' bar, from edge to edge.
+                self.s.push(d, 11.0, 1.0);
+                let b = RectF::new(d.x, d.bottom() - 24.0, d.w, 24.0);
+                self.s.fill(b, 0.0, Rgba::rgb(0x1C2027).alpha(0.92));
+                for j in 0..6 {
+                    let q = RectF::new(d.cx() - 63.0 + j as f32 * 21.5, b.y + 5.0, 14.0, 14.0);
+                    self.s.fill(q, 3.5, if j == 0 { Rgba::rgb(0x3FA9F5) } else { Rgba::WHITE.alpha(0.34) });
+                }
+                self.s.fill(RectF::new(d.right() - 40.0, b.y + 8.0, 28.0, 3.0), 1.5, Rgba::WHITE.alpha(0.5));
+                self.s.fill(RectF::new(d.right() - 34.0, b.y + 14.0, 22.0, 3.0), 1.5, Rgba::WHITE.alpha(0.34));
+                self.s.pop();
+            }
+            let name_at = RectF::new(c.x + 16.0, d.bottom() + 13.0, w - 56.0, 22.0);
+            self.s.text(self.tr.get(name), name_at, TextStyle::new(15.0, 700), t.ink);
+            let dot = (c.right() - 25.0, name_at.cy());
+            let round = RectF::new(dot.0 - 9.0, dot.1 - 9.0, 18.0, 18.0);
+            if on < 1.0 {
+                self.s.stroke(round, 9.0, 1.5, t.ink.fade(0.35));
+            }
+            if on > 0.0 {
+                self.s.circle(dot.0, dot.1, 9.0 * on, t.accent);
+                self.s.icon(Icon::Check, round, 13.0 * on, t.on_accent().fade(on));
+            }
+            let note_at = RectF::new(name_at.x, name_at.bottom() + 4.0, w - 30.0, c.bottom() - name_at.bottom() - 12.0);
+            self.s.text(self.tr.get(note), note_at, TextStyle::new(12.5, 400).wrapped(), t.dim());
+            if on > 0.0 {
+                self.s.stroke(c, 16.0, 2.0, t.accent.fade(on));
+            }
+            self.dent(from, c);
+            self.hit(c, Act::Dock(dock));
+        }
+        // What it takes, said before it is chosen.
+        let n = RectF::new(r.x, r.y + 306.0, r.w, 40.0);
+        self.s.fill(n, 12.0, t.accent.fade(0.12));
+        self.s.icon(Icon::System, RectF::new(n.x + 14.0, n.y, 18.0, n.h), 16.0, t.accent);
+        self.s.text(self.tr.get("wel.dock.memory"), RectF::new(n.x + 42.0, n.y, n.w - 56.0, n.h), TextStyle::new(12.5, 500), t.ink.fade(0.86));
     }
 
     /// A pill that opens to an island and closes again, as `pace` moves it:

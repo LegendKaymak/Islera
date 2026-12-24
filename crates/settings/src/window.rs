@@ -78,6 +78,8 @@ pub(crate) enum Act {
     /// Shows the motion again.
     Play,
     Pace(Pace),
+    /// The dock, or Windows' own taskbar.
+    Dock(bool),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -275,6 +277,7 @@ impl Settings {
             }
             Act::Style(s) => cfg.island.style = s,
             Act::Pace(p) => p.apply(cfg),
+            Act::Dock(on) => cfg.dock.enabled = on,
             Act::Accent(a) => cfg.appearance.accent = a,
             Act::Slide(_) => return None,
             Act::Toggle(i) => {
@@ -1076,14 +1079,13 @@ mod tests {
             assert_eq!(o.click(Act::Pace(Pace::Light)), Some(Change::Config));
             assert_eq!(Pace::of(&o.c), Some(Pace::Light));
             assert!(!o.c.motion.alive);
+            o.click(Act::Step(Step::Dock));
+            assert!(!o.c.dock.enabled, "nobody gets one who hasn't asked for it");
+            assert_eq!(o.click(Act::Dock(true)), Some(Change::Config));
+            assert!(o.c.dock.enabled && o.c.dock.hide_taskbar, "it takes the taskbar's place");
+            o.click(Act::Dock(false));
+            assert!(!o.c.dock.enabled);
             o.click(Act::Step(Step::Use));
-            assert!(!o.c.dock.enabled);
-            o.click(Act::Toggle(5));
-            assert!(o.c.dock.enabled && o.c.dock.hide_taskbar, "the dock takes the taskbar's place");
-            o.click(Act::Toggle(6));
-            assert!(o.c.dock.enabled && !o.c.dock.hide_taskbar, "unless told otherwise");
-            o.click(Act::Toggle(5));
-            assert!(!o.c.dock.enabled);
             let was = o.c.island.open_on_hover;
             o.click(Act::Toggle(2));
             assert_ne!(o.c.island.open_on_hover, was);

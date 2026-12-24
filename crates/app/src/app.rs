@@ -36,7 +36,7 @@ use hdx_platform_windows::update::{self, Waiting};
 use hdx_platform_windows::wallpapers::{self, News as WallNews};
 use hdx_platform_windows::watch::{Wanted, Watch};
 use hdx_platform_windows::window::{self, Event, IslandWindows, Key, Pump, SettingsWindow, VolumeKey};
-use hdx_platform_windows::{Handle, News, Post, Result, clipboard, corner, dialogs, jumps, log, logos, online, osd, pictures, system, system::Copies, taskbar, tools};
+use hdx_platform_windows::{Handle, News, Post, Result, clipboard, corner, dialogs, icons, jumps, log, logos, online, osd, pictures, system, system::Copies, taskbar, tools};
 use std::collections::HashSet;
 
 use crate::dock::{Asked, Bar, DockPart};
@@ -46,6 +46,11 @@ use hdx_renderer::path::Shape;
 use hdx_renderer::{Images, Scene};
 use hdx_settings::{Change, Command, Key as SettingsKey, Settings, WINDOW};
 
+/// When memory nobody uses is let go of: so long after the start or after
+/// something was open, and how often it is looked whether there is some again.
+/// Less than that isn't worth it.
+const TRIM_MS: (u64, u64) = (8_000, 3 * 60_000);
+const TRIM_FROM: u64 = 40 << 20;
 /// How long the island says how it comes back before game mode hides it.
 const QUIET_MS: u64 = 3_200;
 /// How long after a game has left the front its program is looked for, and
@@ -235,6 +240,11 @@ struct App {
     tidy_at: Option<u64>,
     /// How often that was noted.
     notes: u32,
+    /// When memory nobody uses is let go of.
+    trim_at: u64,
+    /// With `--trace` every growth of the program's memory is noted, with what
+    /// was done just then: what it was at last.
+    trace: Option<u64>,
     over: bool,
     /// Last, so that everything drawn on them goes before them.
     windows: IslandWindows,
@@ -254,6 +264,10 @@ pub fn main() {
         taskbar::give_back_now();
         return;
     }
+    if args.first().is_some_and(|a| a == icons::READER) {
+        return icons::reader();
+    }
+    icons::read_elsewhere(&[icons::READER]);
     let wants_settings = args.iter().any(|a| a == "--settings");
     // A newer version, put in by the one with that process, which waits for
     // it to ask for its place and takes everything back if it doesn't.
@@ -285,10 +299,26 @@ pub fn main() {
     }
 }
 
+/// The first letters of what `n` is, for `App::trace`.
+fn start_of(n: &News) -> String {
+    use std::fmt::Write;
+    struct Few(String);
+    impl Write for Few {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.extend(s.chars().take(28 - self.0.len().min(28)));
+            if self.0.len() >= 28 { Err(std::fmt::Error) } else { Ok(()) }
+        }
+    }
+    let mut f = Few(String::new());
+    let _ = write!(f, "{n:?}");
+    f.0
+}
+
 fn run(dir: PathBuf, wants_settings: bool, started: Instant) -> Result<()> {
     let _thread = system::main_thread()?;
     let pump = Pump::default();
     let mut app = App::new(dir)?;
+    app.trace = std::env::args().any(|a| a == "--trace").then(|| system::own_usage().own);
     if !app.cfg.general.welcomed {
         app.welcome();
     } else if wants_settings {
@@ -308,14 +338,20 @@ fn run(dir: PathBuf, wants_settings: bool, started: Instant) -> Result<()> {
         while let Some((from, e)) = window::next_event() {
             app.event(from, e);
         }
+        app.trace("events");
         while let Ok(n) = app.news.try_recv() {
+            let name = app.trace.map(|_| start_of(&n));
             app.heard(n);
+            app.trace(name.as_deref().unwrap_or_default());
         }
         if app.over {
             break;
         }
         app.tick();
-        match app.draw() {
+        app.trace("tick");
+        let next = app.draw();
+        app.trace("draw");
+        match next {
             Some(next) => pump.wait_frame((next.as_micros() as u64).min(app.wake_in().saturating_mul(1_000))),
             None => pump.wait(app.wake_in()),
         }
@@ -382,7 +418,7 @@ impl App {
             start: None,
             menu: None,
             programs_at: Some(system::now() + PROGRAMS_MS),
-            rest_at: None,
+            rest_at: Some(system::now() + 2 * REST_MS),
             moved_at: None,
             shell: corner::shell(),
             volume_keys: Some(false),
@@ -436,6 +472,8 @@ impl App {
             refused: None,
             tidy_at: Some(system::now() + 60_000),
             notes: 0,
+            trim_at: system::now() + TRIM_MS.0,
+            trace: None,
             over: false,
             windows,
             store,
@@ -1549,7 +1587,7 @@ impl App {
         let new: Vec<String> = self.model.found.iter().filter(|a| a.kind == Kind::App).take(12).map(|a| a.target.clone()).filter(|t| !self.icons_asked.contains(t)).collect();
         if !new.is_empty() {
             self.icons_asked.extend(new.iter().cloned());
-            taskbar::small_pictures(self.post.clone(), new, ICON_PX);
+            icons::for_start(self.post.clone(), new, ICON_PX);
         }
     }
 
@@ -2289,6 +2327,18 @@ impl App {
             }
             g.rest();
         }
+        if self.island.is_open() || self.settings.is_some() || self.rest_at.is_some() {
+            self.trim_at = now + TRIM_MS.0;
+        } else if now >= self.trim_at {
+            self.trim_at = now + TRIM_MS.1;
+            let before = system::own_usage().shown;
+            if before > TRIM_FROM {
+                system::let_go_of_memory();
+                if self.trace.is_some() {
+                    log::write(&format!("trace: let go, {} -> {} MB shown", before >> 20, system::own_usage().shown >> 20));
+                }
+            }
+        }
         if self.moved_at.is_some_and(|at| now >= at) {
             self.stand_over();
         }
@@ -2350,6 +2400,15 @@ impl App {
         }
     }
 
+    fn trace(&mut self, what: &str) {
+        let Some(last) = self.trace else { return };
+        let u = system::own_usage();
+        if u.own.abs_diff(last) >= 2 << 20 {
+            log::write(&format!("trace {:+.1} MB: {what} -> {} own, {} shown", (u.own as f64 - last as f64) / f64::from(1 << 20), u.own >> 20, u.shown >> 20));
+            self.trace = Some(u.own);
+        }
+    }
+
     /// Notes what the program has used since the last time: often in the
     /// first hour, then once an hour.
     fn note_usage(&mut self, now: u64) {
@@ -2359,7 +2418,13 @@ impl App {
         let card = self.graphics.held().map_or(String::new(), |(own, shared)| format!(", graphics {} + {} MB", own >> 20, shared >> 20));
         let share = (u.cpu.saturating_sub(cpu)) as f32 * 100.0 / span as f32;
         let tally = log::tally();
-        log::write(&format!("in {} min: {} MB, {} of them own{card}; {share:.1}% of one processor; {tally}", span.div_ceil(60_000), u.memory >> 20, u.own >> 20));
+        log::write(&format!(
+            "in {} min: {} MB shown, {} in memory, {} own{card}; {share:.1}% of one processor; {tally}",
+            span.div_ceil(60_000),
+            u.shown >> 20,
+            u.memory >> 20,
+            u.own >> 20
+        ));
         self.notes += 1;
         self.usage_at = Some(now + if self.notes <= 6 { 10 * 60_000 } else { 60 * 60_000 });
     }
@@ -2518,6 +2583,7 @@ impl App {
             self.weather_at.filter(|_| !self.hidden()),
             self.programs_at,
             self.rest_at,
+            Some(self.trim_at),
         ]
         .into_iter()
         .flatten()

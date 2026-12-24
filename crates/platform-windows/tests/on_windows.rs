@@ -11,7 +11,7 @@ use hdx_core::band;
 use hdx_core::corner::{self, Click, Id};
 use hdx_platform_windows::corner::Host;
 use hdx_platform_windows::window::{self, IslandWindows};
-use hdx_platform_windows::{Handle, News, Post, clipboard, desktop, finder, monitor, programs, system, taskbar};
+use hdx_platform_windows::{Handle, News, Post, clipboard, desktop, finder, icons, monitor, programs, system, taskbar};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -215,17 +215,41 @@ fn a_window_of_a_program_is_among_those_on_the_dock() {
     unsafe { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)) }.unwrap();
 }
 
+/// Not a test of its own: the process that reads pictures, for the one below.
+#[test]
+fn picture_reader() {
+    if std::env::var_os("ISLERA_READER").is_some() {
+        icons::reader();
+    }
+}
+
 #[test]
 fn pictures_programs_and_measurements_come_by_themselves() {
+    // As the program does it: by a process of its own.
+    // SAFETY: set before any other thread of this test reads it.
+    unsafe { std::env::set_var("ISLERA_READER", "1") };
+    icons::read_elsewhere(&["--exact", "picture_reader", "--nocapture", "--test-threads=1"]);
     let (post, news) = news();
     let explorer = r"C:\windows\explorer.exe".to_string();
-    taskbar::pictures(post.clone(), vec![explorer.clone()]);
+    icons::for_dock(post.clone(), vec![explorer.clone()]);
     let p = wait(&news, 20, |n| match n {
         News::DockPicture(of, p) if of == explorer => Some(Some(p)),
         News::NoDockPicture(of) if of == explorer => Some(None),
         _ => None,
     });
-    assert!(p.is_some(), "a picture, or that there is none");
+    let p = p.expect("a picture, or that there is none");
+    assert!(p.is_none_or(|p| p.width.max(p.height) <= 128));
+    // One that isn't there is told of too, and one is kept for the next time.
+    icons::for_dock(post.clone(), vec![r"C:\nothing\here.exe".into(), explorer.clone()]);
+    let mut heard = Vec::new();
+    wait(&news, 20, |n| {
+        if let News::DockPicture(of, _) | News::NoDockPicture(of) = n {
+            heard.push(of);
+        }
+        (heard.len() == 2).then_some(())
+    });
+    heard.sort();
+    assert_eq!(heard, [r"C:\nothing\here.exe".to_string(), explorer]);
     // Windows' own settings are always among what can be found.
     finder::read(post.clone(), true);
     assert!(wait(&news, 30, |n| if let News::Found(all) = n { all.iter().any(|t| t.target == "ms-settings:bluetooth").then_some(()) } else { None }).is_some());

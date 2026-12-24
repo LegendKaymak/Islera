@@ -25,7 +25,9 @@ use windows::Win32::Graphics::Direct2D::{D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1
 use windows::Win32::Graphics::Direct3D::{
     D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_11_0,
 };
-use windows::Win32::Graphics::Direct3D11::{D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device};
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
+};
 use windows::Win32::Graphics::DirectWrite::{DWRITE_FACTORY_TYPE_SHARED, DWriteCreateFactory, IDWriteFactory};
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, DXGI_GPU_PREFERENCE_MINIMUM_POWER, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL,
@@ -54,6 +56,9 @@ pub struct Graphics {
 
 pub(crate) fn d3d(adapter: Option<&IDXGIAdapter>, kind: D3D_DRIVER_TYPE) -> Result<ID3D11Device> {
     let mut d = None;
+    // The driver's own threads would be there for a game's thousand calls a
+    // picture. For ours they cost twenty megabytes and more time than they
+    // save.
     // SAFETY: the out pointer is to a local; with an adapter the kind is
     // UNKNOWN, as the call asks.
     unsafe {
@@ -61,7 +66,7 @@ pub(crate) fn d3d(adapter: Option<&IDXGIAdapter>, kind: D3D_DRIVER_TYPE) -> Resu
             adapter,
             kind,
             HMODULE::default(),
-            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS,
             Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0]),
             D3D11_SDK_VERSION,
             Some(&mut d),
@@ -94,7 +99,11 @@ fn best_device() -> Result<ID3D11Device> {
 impl Graphics {
     /// Needs `system::main_thread` on this thread.
     pub fn new() -> Result<Self> {
-        let d3d = best_device()?;
+        Self::over(best_device()?)
+    }
+
+    /// The same over a device that is there already.
+    pub fn over(d3d: ID3D11Device) -> Result<Self> {
         // SAFETY: plain COM calls; the factory stays on this thread, as
         // single-threaded asks.
         unsafe {
