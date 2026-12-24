@@ -110,6 +110,7 @@ Stop-Islera 'everything' $p
 $p = Start-Islera
 Start-Sleep 64
 Stop-Islera 'rest' $p
+if (Test-Path "$dir\data\icons") { Copy-Item "$dir\data\icons" $out -Recurse }
 
 # Liquid glass hides itself from pictures; its log says how it did.
 $p = Start-Islera (Config 'liquid-glass')

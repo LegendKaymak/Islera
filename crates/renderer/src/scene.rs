@@ -522,8 +522,12 @@ impl Picture {
     /// out in the middle of a large empty picture, and every icon has its own
     /// margin. Like this they are all as large as each other, and none is a
     /// few pixels blown up.
-    pub fn trimmed(mut self) -> Self {
-        self.unframe();
+    pub fn trimmed(self) -> Self {
+        let mut p = self.cropped();
+        if p.unframe() { p.cropped() } else { p }
+    }
+
+    fn cropped(self) -> Self {
         let (w, h) = (self.width as usize, self.height as usize);
         let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
         for (i, _) in self.bgra.chunks_exact(4).enumerate().filter(|(_, p)| p[3] > 12) {
@@ -554,11 +558,12 @@ impl Picture {
 
     /// Windows draws a thin frame around a small icon it was asked for large:
     /// a line at the edge, nothing inside it, and the icon in the middle.
-    fn unframe(&mut self) {
-        const LINE: usize = 4;
+    /// True when there was one, which has been wiped off.
+    fn unframe(&mut self) -> bool {
+        const LINE: usize = 6;
         let (w, h) = (self.width as usize, self.height as usize);
         if w != h || w < 96 {
-            return;
+            return false;
         }
         // How far each point is from the nearest edge.
         let depth = |i: usize| (i % w).min(w - 1 - i % w).min(i / w).min(h - 1 - i / w);
@@ -571,11 +576,13 @@ impl Picture {
             }
         }
         // All around, but for its corners maybe.
-        if within == 0 && line >= 3 * w {
+        let framed = within == 0 && line >= 3 * w;
+        if framed {
             for (_, p) in self.bgra.chunks_exact_mut(4).enumerate().filter(|(i, _)| depth(*i) < LINE) {
                 p.fill(0);
             }
         }
+        framed
     }
 
     /// No corner is seen through: it needs no tile under it.
@@ -642,18 +649,19 @@ mod tests {
         assert_eq!((t.width, t.height), (14, 14));
         assert_eq!(t.bgra.chunks_exact(4).filter(|q| *q == [10, 20, 30, 255]).count(), 12 * 8);
         // In a frame, as Windows gives a small one that was asked for large.
-        let n = 128;
+        let n = 160;
         let mut framed = Picture { width: n, height: n, bgra: vec![0; (n * n * 4) as usize] };
         for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))) {
-            if x.min(y).min(n - 1 - x).min(n - 1 - y) == 1 || (48..80).contains(&x) && (50..78).contains(&y) {
+            let depth = x.min(y).min(n - 1 - x).min(n - 1 - y);
+            if (12..15).contains(&depth) || (64..96).contains(&x) && (66..94).contains(&y) {
                 framed.bgra[((y * n + x) * 4) as usize..][..4].copy_from_slice(&[60, 60, 60, 90]);
             }
         }
         let t = framed.clone().trimmed();
         assert_eq!((t.width, t.height), (34, 34), "the frame has gone");
         // A tile that has a line around it and something in it keeps both.
-        framed.bgra[((20 * n + 20) * 4) as usize..][..4].copy_from_slice(&[60, 60, 60, 90]);
-        assert_eq!(framed.clone().trimmed().width, n);
+        framed.bgra[((32 * n + 32) * 4) as usize..][..4].copy_from_slice(&[60, 60, 60, 90]);
+        assert_eq!(framed.clone().trimmed().width, n - 24 + 2);
         // Nothing to cut, and nothing there at all.
         let full = Picture { width: 8, height: 8, bgra: vec![255; 256] };
         assert_eq!(full.clone().trimmed(), full);
