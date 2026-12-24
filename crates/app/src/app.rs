@@ -2327,7 +2327,9 @@ impl App {
             }
             g.rest();
         }
-        if self.island.is_open() || self.settings.is_some() || self.rest_at.is_some() {
+        // Settings may stay open behind other windows for hours.
+        let changing = self.settings.as_ref().is_some_and(|s| s.last.elapsed().as_millis() < u128::from(TRIM_MS.0));
+        if self.island.is_open() || changing || self.rest_at.is_some() {
             self.trim_at = now + TRIM_MS.0;
         } else if now >= self.trim_at {
             self.trim_at = now + TRIM_MS.1;
