@@ -5,7 +5,8 @@
 Memory, measured on a laptop with an Intel and an NVIDIA chip (what Windows'
 Task Manager shows; before: 260 MB)
 
-- With the dock 11 to 21 MB at rest, without it 2 MB. While something is open 45 to
+- With the dock 11 MB after a minute at rest and 21 to 36 MB after ten;
+  without it 2 MB after a minute. While something is open 45 to
   90 MB, and a few seconds after it closes, or nobody touches Settings, that is
   given back.
 - The graphics driver's own helper threads are off: 20 MB less, and a picture

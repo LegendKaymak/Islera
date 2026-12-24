@@ -13,7 +13,7 @@ Durum (24 Aralık 2026):
 | Yeni animasyonlar | kare kare çizilip gözle denetlendi (`films` örneği) |
 | Gerçek Windows 11'de kullanım | **yapılmadı** |
 
-Bellek, Intel UHD ve NVIDIA ekran kartlı bir dizüstünde (Windows 11 yapı 26300, 1920x1080, %125) ölçüldü; sayılar Görev Yöneticisi'nin gösterdiğidir. 2.6.1: 260 MB. 2.7.0: Dock ile dururken 11–21 MB, yalnız ada 2 MB; ada, Başlat ve Ayarlar açılırken 45–90 MB. Ayrıca 2.6.1'den beri her sürüm GitHub'ın Windows Server 2025 (yapı 26100) makinesinde açılıp deneniyor (packaging/windows/try.ps1).
+Bellek, Intel UHD ve NVIDIA ekran kartlı bir dizüstünde (Windows 11 yapı 26300, 1920x1080, %125) ölçüldü; sayılar Görev Yöneticisi'nin gösterdiğidir. 2.6.1: 260 MB. 2.7.0: Dock ile dururken bir dakika sonra 11 MB, on dakika sonra 21–36 MB; yalnız ada bir dakika sonra 2 MB; ada, Başlat ve Ayarlar açılırken 45–90 MB. Ayrıca 2.6.1'den beri her sürüm GitHub'ın Windows Server 2025 (yapı 26100) makinesinde açılıp deneniyor (packaging/windows/try.ps1).
 
 - 2.0.1 ya da başka bir eski sürüm çalışırken yeni `islera.exe`'ye çift tıkla. Eskisi kapanmalı, görev çubuğu bir an görünüp yine gizlenmeli, ada "Islera 2.7.0 · Yeni sürüm" demeli.
 - Görev çubuğu gizliyken Discord, Steam gibi uygulamaların simgeleri Dock'ta ya da okun arkasında olmalı. Sol, sağ ve çift tık uygulamanın kendi işini yapmalı; uygulama kapanınca simgesi gitmeli.
