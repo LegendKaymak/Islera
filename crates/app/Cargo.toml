@@ -1,0 +1,23 @@
+[package]
+name = "islera"
+description = "Islera: a Dynamic Island for the Windows 11 desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hdx-core.workspace = true
+hdx-island.workspace = true
+hdx-media.workspace = true
+hdx-platform-windows.workspace = true
+hdx-renderer.workspace = true
+hdx-settings.workspace = true
+
+[build-dependencies]
+embed-resource = "3"

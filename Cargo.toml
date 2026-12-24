@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "2.6.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+authors = ["Legend Kaymak"]
+publish = false
+
+[workspace.dependencies]
+hdx-core = { path = "crates/core" }
+hdx-animation = { path = "crates/animation" }
+hdx-renderer = { path = "crates/renderer" }
+hdx-media = { path = "crates/media" }
+hdx-system-monitor = { path = "crates/system-monitor" }
+hdx-island = { path = "crates/island" }
+hdx-settings = { path = "crates/settings" }
+hdx-platform-windows = { path = "crates/platform-windows" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+# Misreads `const { … }` inside thread_local! when linted for Windows.
+missing_const_for_thread_local = "allow"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Works out the glass for every picture while something moves.
+[profile.release.package.hdx-renderer]
+opt-level = 3

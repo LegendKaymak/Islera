@@ -1,0 +1,418 @@
+//! The dock at the bottom of the screen, as far as it needs no Windows: which
+//! windows get a button, how they join their pinned app, what a click does,
+//! and how the buttons grow under the pointer.
+//!
+//! The rules for which windows count and what a click does follow PixelPerch
+//! (MIT; `src/taskbar/tasks.rs`), which follows Alt+Tab and Windows' own
+//! taskbar.
+
+use serde::{Deserialize, Serialize};
+
+/// Classes that never get a button: Windows' shell and our own windows.
+pub const IGNORED_CLASSES: [&str; 5] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW", "Windows.UI.Core.CoreWindow"];
+
+/// What the rules need to know about a window.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct WinFacts {
+    pub visible: bool,
+    /// On another virtual desktop, or a suspended app.
+    pub cloaked: bool,
+    pub owned: bool,
+    pub tool: bool,
+    pub app_window: bool,
+    /// Its program has taken it off the taskbar.
+    pub taken_off: bool,
+    pub no_activate: bool,
+    pub class: String,
+    pub title: String,
+}
+
+/// A window that gets a button, as a taskbar would give it one.
+pub fn counts(f: &WinFacts) -> bool {
+    f.visible
+        && !f.cloaked
+        && !f.title.trim().is_empty()
+        && !IGNORED_CLASSES.contains(&f.class.as_str())
+        && !f.class.starts_with("Islera.")
+        && !f.taken_off
+        && (f.app_window || (!f.owned && !f.tool && !f.no_activate))
+}
+
+/// A pinned app: a shortcut and the program it starts.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+pub struct Pin {
+    pub name: String,
+    /// What a click opens.
+    pub shortcut: String,
+    /// Its program, if the shortcut says; empty when it doesn't.
+    pub program: String,
+}
+
+/// An open window.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Window {
+    pub id: u64,
+    pub title: String,
+    /// Its program; empty when unknown.
+    pub program: String,
+    /// `shell:AppsFolder\<app id>` when the window or its process names
+    /// its app (Store apps, and programs such as File Explorer); else empty.
+    pub app: String,
+    pub minimized: bool,
+}
+
+/// One button: a pinned app, or an app with open windows.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct App {
+    /// The same from one look to the next: its program, else its shortcut,
+    /// else its window.
+    pub key: String,
+    pub name: String,
+    /// The shortcut a click opens when it has no window.
+    pub shortcut: Option<String>,
+    /// Where its picture comes from: the program, else the shortcut.
+    pub icon_of: String,
+    /// In the order they came.
+    pub windows: Vec<Window>,
+    pub pinned: bool,
+}
+
+fn same(a: &str, b: &str) -> bool {
+    !a.is_empty() && a.eq_ignore_ascii_case(b)
+}
+
+/// `C:\a\Notes.exe` → `Notes`.
+fn stem(path: &str) -> &str {
+    let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    file.rsplit_once('.').map_or(file, |(s, _)| s)
+}
+
+/// The window's own app key: Store apps all run in one host, so each of
+/// their windows stands alone.
+fn key_of(w: &Window) -> String {
+    if !w.app.is_empty() {
+        return w.app.to_lowercase();
+    }
+    let host = stem(&w.program).eq_ignore_ascii_case("ApplicationFrameHost");
+    if w.program.is_empty() || host { format!("window:{}", w.id) } else { w.program.to_lowercase() }
+}
+
+/// The buttons: the pins in their order, each with its windows, then the
+/// other open apps in the order their first window came.
+pub fn apps(pins: &[Pin], windows: &[Window], show_running: bool) -> Vec<App> {
+    let mut out: Vec<App> = pins
+        .iter()
+        .map(|p| App {
+            key: if p.program.is_empty() { p.shortcut.to_lowercase() } else { p.program.to_lowercase() },
+            name: p.name.clone(),
+            shortcut: Some(p.shortcut.clone()),
+            icon_of: if p.program.is_empty() { p.shortcut.clone() } else { p.program.clone() },
+            windows: Vec::new(),
+            pinned: true,
+        })
+        .collect();
+    for w in windows {
+        // The first pin and the first app of a program are one button each.
+        if let Some(i) = pins.iter().position(|p| same(&p.program, &w.program) || same(&p.program, &w.app)) {
+            out[i].windows.push(w.clone());
+            continue;
+        }
+        if !show_running {
+            continue;
+        }
+        let key = key_of(w);
+        match out.iter_mut().find(|a| a.key == key) {
+            Some(a) => a.windows.push(w.clone()),
+            None => out.push(App {
+                name: if key.starts_with("window:") || !w.app.is_empty() || w.program.is_empty() { w.title.clone() } else { stem(&w.program).to_string() },
+                key,
+                shortcut: None,
+                icon_of: if w.app.is_empty() { w.program.clone() } else { w.app.clone() },
+                windows: vec![w.clone()],
+                pinned: false,
+            }),
+        }
+    }
+    out
+}
+
+impl App {
+    pub fn launch_target(&self) -> Option<&str> {
+        self.shortcut.as_deref().filter(|s| !s.is_empty()).or_else(|| {
+            self.windows.first().and_then(|w| {
+                let path = if w.app.is_empty() { &w.program } else { &w.app };
+                (!path.is_empty()).then_some(path.as_str())
+            })
+        })
+    }
+}
+
+impl crate::config::Dock {
+    /// A shared theme or settings file cannot replace device-local launch
+    /// targets, nor put the taskbar away where the dock wasn't in use.
+    pub fn for_transfer(&self, local: &Self) -> Self {
+        Self { pins: local.pins.clone(), unpinned: local.unpinned.clone(), order: local.order.clone(), hide_taskbar: local.enabled && local.hide_taskbar, ..self.clone() }
+    }
+
+    pub fn buttons(&self, system: &[Pin], windows: &[Window]) -> Vec<App> {
+        let mut pins = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for pin in system.iter().chain(&self.pins) {
+            let key = if pin.program.is_empty() { &pin.shortcut } else { &pin.program }.to_lowercase();
+            if !key.is_empty() && !self.unpinned.contains(&key) && seen.insert(key) {
+                pins.push(pin.clone());
+            }
+        }
+        let mut buttons = apps(&pins, windows, self.show_running);
+        buttons.sort_by_key(|a| self.order.iter().position(|k| *k == a.key).unwrap_or(usize::MAX));
+        buttons
+    }
+
+    pub fn toggle_pin(&mut self, app: &App) {
+        let Some(target) = app.launch_target() else { return };
+        let key = if app.pinned { app.key.clone() } else { target.to_lowercase() };
+        self.pins.retain(|p| !same(&p.program, &key) && !same(&p.shortcut, &key));
+        if app.pinned {
+            if !self.unpinned.contains(&key) {
+                self.unpinned.push(key);
+            }
+        } else {
+            self.unpinned.retain(|k| *k != key);
+            // Never persist the title of a document as the application name.
+            let name = if target.to_ascii_lowercase().starts_with("shell:appsfolder") { target.rsplit(['!', '\\']).next().unwrap_or(target) } else { stem(target) };
+            self.pins.push(Pin { name: name.to_owned(), program: target.into(), shortcut: target.into() });
+        }
+    }
+
+    /// Pins a program that is known by name, or takes it away again.
+    pub fn pin_known(&mut self, name: &str, target: &str, on: bool) {
+        let key = target.to_lowercase();
+        self.pins.retain(|p| !same(&p.program, target) && !same(&p.shortcut, target));
+        self.unpinned.retain(|k| *k != key);
+        if on {
+            self.pins.push(Pin { name: name.to_owned(), program: target.into(), shortcut: target.into() });
+        } else {
+            self.unpinned.push(key);
+        }
+    }
+
+    pub fn reordered(&self, buttons: &[App], from: usize, to: usize) -> Vec<String> {
+        let mut keys: Vec<_> = buttons.iter().map(|a| a.key.clone()).collect();
+        if from < keys.len() && to < keys.len() {
+            let key = keys.remove(from);
+            keys.insert(to, key);
+        }
+        keys.retain(|key| !key.starts_with("window:"));
+        keys
+    }
+}
+
+/// What a click on an app's button does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Click {
+    /// No window: open the app.
+    Launch(String),
+    Focus(u64),
+    /// Its window is in front: put it away.
+    Minimize(u64),
+    /// Nothing can be done: no window and no shortcut.
+    Nothing,
+}
+
+/// The open windows in the order they came: Windows tells them front first,
+/// and the buttons would change places with every window one goes to.
+pub fn steady(before: &[Window], mut now: Vec<Window>) -> Vec<Window> {
+    // New ones at the end; of several the hindmost came first.
+    now.reverse();
+    now.sort_by_key(|w| before.iter().position(|b| b.id == w.id).unwrap_or(usize::MAX));
+    now
+}
+
+/// `front`: the window in front; `recent`: the windows, last used first.
+/// With several windows, each click brings the next one, as a taskbar's
+/// group does without its list; from another app, the one last used.
+pub fn click(app: &App, front: Option<u64>, recent: &[u64]) -> Click {
+    match app.windows.as_slice() {
+        [] => app.shortcut.clone().map_or(Click::Nothing, Click::Launch),
+        [only] if Some(only.id) == front && !only.minimized => Click::Minimize(only.id),
+        [only] => Click::Focus(only.id),
+        many => match many.iter().position(|w| Some(w.id) == front) {
+            Some(i) => Click::Focus(many[(i + 1) % many.len()].id),
+            None => {
+                let used = |w: &&Window| (w.minimized, recent.iter().position(|r| *r == w.id).unwrap_or(usize::MAX));
+                Click::Focus(many.iter().min_by_key(used).map_or(many[0].id, |w| w.id))
+            }
+        },
+    }
+}
+
+/// How large each of `n` buttons is (1 is its own size) with the pointer at
+/// `x`, in the same units as `step`, the distance from one button's middle
+/// to the next one's at rest; `None` when the pointer is away. Buttons grow
+/// smoothly near the pointer, as a magnifying dock's do, by `most` at most.
+pub fn magnified(n: usize, step: f32, x: Option<f32>, most: f32) -> Vec<f32> {
+    (0..n)
+        .map(|i| match x {
+            Some(x) => {
+                let d = (x - (i as f32 + 0.5) * step) / (step * 1.6);
+                1.0 + most * (-d * d).exp()
+            }
+            None => 1.0,
+        })
+        .collect()
+}
+
+/// Where each button's middle is once they have grown, from the left end;
+/// the whole row widens and stays centred on the same middle.
+pub fn places(sizes: &[f32], step: f32) -> (Vec<f32>, f32) {
+    let mut x = 0.0;
+    let mut out = Vec::with_capacity(sizes.len());
+    for k in sizes {
+        out.push(x + step * k / 2.0);
+        x += step * k;
+    }
+    (out, x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_transfer_keeps_launch_targets_local_and_does_not_consent() {
+        use crate::config::{Dock, DockEdge};
+        let local = Dock { pins: vec![Pin { shortcut: "notes.exe".into(), ..Default::default() }], order: vec!["notes.exe".into()], ..Default::default() };
+        let other = Dock { enabled: true, hide_taskbar: true, pins: vec![Pin { shortcut: "other.exe".into(), ..Default::default() }], edge: DockEdge::Left, ..Default::default() };
+        let imported = other.for_transfer(&local);
+        assert_eq!(imported.edge, DockEdge::Left);
+        assert!(!imported.hide_taskbar, "the dock was off here");
+        assert!(other.for_transfer(&Dock { enabled: true, ..local.clone() }).hide_taskbar);
+        assert!(!other.for_transfer(&Dock { enabled: true, hide_taskbar: false, ..local.clone() }).hide_taskbar);
+        assert_eq!(imported.pins, local.pins);
+        assert_eq!(imported.order, local.order);
+        assert!(local.for_transfer(&Dock::default()).pins.is_empty());
+    }
+
+    fn win(id: u64, program: &str) -> Window {
+        Window { id, title: format!("w{id}"), program: program.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn local_pins_and_order_survive_window_refresh_without_touching_explorer() {
+        let mut d = crate::config::Dock::default();
+        let sys = [Pin { name: "A".into(), shortcut: "a.lnk".into(), program: "a.exe".into() }];
+        let open = [win(4, "b.exe")];
+        let buttons = d.buttons(&sys, &open);
+        d.toggle_pin(&buttons[1]);
+        d.order = d.reordered(&buttons, 1, 0);
+        let next = d.buttons(&sys, &[]);
+        assert_eq!(next[0].launch_target(), Some("b.exe"));
+        d.toggle_pin(&next[1]);
+        assert_eq!(d.buttons(&sys, &[]).len(), 1);
+        assert_eq!(sys[0].shortcut, "a.lnk");
+        d.toggle_pin(&next[0]);
+        assert!(d.buttons(&sys, &[]).is_empty());
+        assert!(!d.buttons(&sys, &open)[0].pinned);
+    }
+
+    #[test]
+    fn a_window_that_names_its_app_joins_that_app_s_pin() {
+        let pins =
+            vec![Pin { name: "Files".into(), shortcut: r"shell:AppsFolder\Microsoft.Windows.Explorer".into(), program: r"shell:AppsFolder\Microsoft.Windows.Explorer".into() }];
+        let mut w = win(5, r"C:\Windows\explorer.exe");
+        w.app = r"shell:AppsFolder\Microsoft.Windows.Explorer".into();
+        let calc = Window { app: r"shell:AppsFolder\Calc_8w!App".into(), title: "Calc".into(), ..win(6, r"C:\Program Files\WindowsApps\Calc\Calc.exe") };
+        let a = apps(&pins, &[w, calc.clone(), Window { id: 9, ..calc }], true);
+        assert_eq!(a.len(), 2);
+        assert_eq!(a[0].windows.len(), 1);
+        assert_eq!((a[1].name.as_str(), a[1].icon_of.as_str(), a[1].windows.len()), ("Calc", r"shell:AppsFolder\Calc_8w!App", 2));
+    }
+
+    #[test]
+    fn only_windows_a_taskbar_shows_count() {
+        let app = WinFacts { visible: true, class: "Notepad".into(), title: "x".into(), ..Default::default() };
+        assert!(counts(&app));
+        assert!(!counts(&WinFacts { cloaked: true, ..app.clone() }), "another desktop");
+        assert!(!counts(&WinFacts { tool: true, ..app.clone() }));
+        assert!(counts(&WinFacts { tool: true, app_window: true, ..app.clone() }), "it asked for a button");
+        assert!(!counts(&WinFacts { app_window: true, taken_off: true, ..app.clone() }), "it asked for none");
+        assert!(!counts(&WinFacts { owned: true, ..app.clone() }), "a dialog");
+        assert!(!counts(&WinFacts { title: " ".into(), ..app.clone() }));
+        for c in ["Shell_TrayWnd", "Progman", "Islera.Dock"] {
+            assert!(!counts(&WinFacts { class: c.into(), ..app.clone() }), "{c}");
+        }
+    }
+
+    #[test]
+    fn windows_join_their_pin_and_the_rest_follow_in_order() {
+        let pins = vec![
+            Pin { name: "Notes".into(), shortcut: r"C:\pins\Notes.lnk".into(), program: r"C:\Apps\Notes.exe".into() },
+            Pin { name: "Web".into(), shortcut: r"C:\pins\Web.lnk".into(), program: String::new() },
+        ];
+        let open = vec![win(1, r"c:\apps\notes.exe"), win(2, r"C:\Tools\Term.exe"), win(3, r"C:\Apps\Notes.exe"), win(4, r"C:\Tools\Term.exe")];
+        let a = apps(&pins, &open, true);
+        assert_eq!(a.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Notes", "Web", "Term"]);
+        assert_eq!(a[0].windows.iter().map(|w| w.id).collect::<Vec<_>>(), [1, 3]);
+        assert!(a[1].windows.is_empty() && a[1].pinned);
+        assert_eq!(a[2].windows.len(), 2);
+        assert!(!a[2].pinned);
+        assert_eq!(apps(&pins, &open, false).len(), 2, "pins only");
+    }
+
+    #[test]
+    fn store_apps_sharing_one_host_each_get_a_button() {
+        let open = vec![win(7, r"C:\Windows\System32\ApplicationFrameHost.exe"), win(8, r"C:\Windows\System32\ApplicationFrameHost.exe")];
+        assert_eq!(apps(&[], &open, true).len(), 2);
+    }
+
+    #[test]
+    fn a_click_opens_focuses_puts_away_or_steps_through() {
+        let pin = App { shortcut: Some("s.lnk".into()), ..Default::default() };
+        assert_eq!(click(&pin, None, &[]), Click::Launch("s.lnk".into()));
+        assert_eq!(click(&App::default(), None, &[]), Click::Nothing);
+        let one = App { windows: vec![win(1, "a")], ..Default::default() };
+        assert_eq!(click(&one, None, &[]), Click::Focus(1));
+        assert_eq!(click(&one, Some(1), &[]), Click::Minimize(1));
+        let hidden = App { windows: vec![Window { minimized: true, ..win(1, "a") }], ..Default::default() };
+        assert_eq!(click(&hidden, Some(1), &[]), Click::Focus(1), "a minimised front window comes back");
+        let two = App { windows: vec![win(1, "a"), win(2, "a")], ..Default::default() };
+        assert_eq!(click(&two, Some(1), &[]), Click::Focus(2));
+        assert_eq!(click(&two, Some(2), &[]), Click::Focus(1));
+        assert_eq!(click(&two, None, &[2, 1]), Click::Focus(2), "from elsewhere the one used last");
+        assert_eq!(click(&two, None, &[1, 2]), Click::Focus(1));
+    }
+
+    #[test]
+    fn windows_keep_their_places_however_often_one_goes_to_another() {
+        let ids = |w: &[Window]| w.iter().map(|w| w.id).collect::<Vec<_>>();
+        let first = steady(&[], vec![win(3, "c"), win(2, "b"), win(1, "a")]);
+        assert_eq!(ids(&first), [1, 2, 3], "the hindmost came first");
+        let next = steady(&first, vec![win(1, "a"), win(3, "c"), win(2, "b")]);
+        assert_eq!(ids(&next), [1, 2, 3]);
+        let more = steady(&next, vec![win(9, "d"), win(2, "b"), win(1, "a")]);
+        assert_eq!(ids(&more), [1, 2, 9]);
+        // So three windows of one app are all reached by clicking.
+        let app = App { windows: first, ..Default::default() };
+        let mut front = 1;
+        let mut seen = vec![front];
+        for _ in 0..3 {
+            let Click::Focus(id) = click(&app, Some(front), &[]) else { panic!() };
+            front = id;
+            seen.push(id);
+        }
+        assert_eq!(seen, [1, 2, 3, 1]);
+    }
+
+    #[test]
+    fn buttons_grow_near_the_pointer_and_the_row_widens_evenly() {
+        let rest = magnified(5, 50.0, None, 0.6);
+        assert!(rest.iter().all(|k| *k == 1.0));
+        let k = magnified(5, 50.0, Some(125.0), 0.6);
+        assert!((k[2] - 1.6).abs() < 1e-4, "the one under it grows most");
+        assert!(k[1] < k[2] && k[0] < k[1] && (k[1] - k[3]).abs() < 1e-4);
+        let (at, w) = places(&k, 50.0);
+        assert!(w > 250.0);
+        assert!(at.windows(2).all(|p| p[1] > p[0]));
+        assert_eq!(places(&rest, 50.0).1, 250.0);
+    }
+}

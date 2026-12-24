@@ -1,0 +1,25 @@
+[package]
+name = "hdx-island"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hdx-core.workspace = true
+hdx-animation.workspace = true
+hdx-renderer.workspace = true
+hdx-media.workspace = true
+hdx-system-monitor.workspace = true
+
+[dev-dependencies]
+hdx-renderer = { workspace = true, features = ["preview"] }
+tiny-skia = "0.11"
+
+[[example]]
+name = "preview"

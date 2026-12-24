@@ -1,0 +1,133 @@
+# Runs the packed Islera on a machine nobody uses and keeps what it did in
+# "trial": pictures of the screen and its log. Fails if it ends by itself, if
+# a picture can't be drawn, or if Windows' taskbar doesn't come back.
+$ErrorActionPreference = 'Stop'
+Set-Location (Join-Path $PSScriptRoot '..\..')
+$dir = (Get-ChildItem dist -Directory | Select-Object -First 1).FullName
+$exe = "$dir\islera.exe"
+$out = (New-Item trial -ItemType Directory -Force).FullName
+$wrong = [Collections.Generic.List[string]]::new()
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Desk {
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string name);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    public static void Keys(params byte[] keys) {
+        foreach (byte k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
+        for (int i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero);
+    }
+    public static void Click(int x, int y, bool right) {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(400);
+        mouse_event(right ? 8u : 2u, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(right ? 16u : 4u, 0, 0, 0, UIntPtr.Zero);
+    }
+    public static bool Taskbar() { IntPtr h = FindWindowW("Shell_TrayWnd", null); return h != IntPtr.Zero && IsWindowVisible(h); }
+}
+'@
+[void][Desk]::SetProcessDPIAware()
+if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution 1920 1080 -Force -ErrorAction SilentlyContinue }
+
+function Picture($name) {
+    $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $b = [Drawing.Bitmap]::new($s.Width, $s.Height)
+    $g = [Drawing.Graphics]::FromImage($b)
+    try { $g.CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size); $b.Save("$out\$name.png") } catch { Write-Host "no picture ${name}: $_" }
+    $g.Dispose(); $b.Dispose()
+}
+
+function Start-Islera($config, $with) {
+    Remove-Item "$dir\data" -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item "$dir\data" -ItemType Directory | Out-Null
+    $config | ConvertTo-Json -Depth 6 | Set-Content "$dir\data\config.json"
+    if ($with) { Start-Process $exe $with -PassThru } else { Start-Process $exe -PassThru }
+}
+
+function Stop-Islera($name, $p) {
+    $p.Refresh()
+    if ($p.HasExited) { $wrong.Add("${name}: it ended by itself, code $($p.ExitCode)") } else {
+        Write-Host ('{0}: {1:N0} MB in use, {2:N0} MB own, {3:N1} s of processor time' -f $name, ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), $p.TotalProcessorTime.TotalSeconds)
+        # The hard way: its watchdog has to give the taskbar back.
+        Stop-Process $p
+        Start-Sleep 5
+    }
+    if ($hadTaskbar -and -not [Desk]::Taskbar()) { $wrong.Add("${name}: Windows' taskbar didn't come back") }
+    Get-Process islera -ErrorAction SilentlyContinue | Stop-Process
+    $log = Get-Content "$dir\data\islera.log" -Raw
+    Copy-Item "$dir\data\islera.log" "$out\$name.log"
+    Write-Host "---- $name ----`n$log"
+    if ($log -notmatch 'ready after') { $wrong.Add("${name}: it never was ready") }
+    if ($log -match 'PANIC|drawing failed|be drawn and stays away|graphics, dock') { $wrong.Add("${name}: see its log") }
+}
+
+function Config($theme, $more = @{}) {
+    $c = @{ version = 5; general = @{ welcomed = $true; language = 'tr'; updates = 'off' }; appearance = @{ theme = $theme }; dock = @{ enabled = $true; replace_taskbar = $true } }
+    foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
+    $c
+}
+
+$ctrl, $alt, $h, $win, $esc = 0x11, 0x12, 0x48, 0x5B, 0x1B
+$hadTaskbar = [Desk]::Taskbar()
+Write-Host "Windows' taskbar is there: $hadTaskbar"
+Picture '0-before'
+
+# The first start of all: the welcome.
+Remove-Item "$dir\data" -Recurse -Force -ErrorAction SilentlyContinue
+$p = Start-Process $exe -PassThru
+Start-Sleep 8; Picture '1-welcome'
+Stop-Islera 'welcome' $p
+
+# Everything once, and a minute of rest for the note of what it uses.
+$p = Start-Islera (Config 'expressive')
+Start-Sleep 8; Picture '2-closed'
+[Desk]::Keys($ctrl, $alt, $h); Start-Sleep 2; Picture '3-open'
+[Desk]::Keys($ctrl, $alt, $h); Start-Sleep 2
+[Desk]::Keys($win); Start-Sleep 2; Picture '4-start'
+[Desk]::Keys($esc); Start-Sleep 1
+$s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+[Desk]::Click($s.Width / 2, $s.Height - 40, $true); Start-Sleep 2; Picture '5-menu'
+[Desk]::Keys($esc); Start-Sleep 50
+Stop-Islera 'everything' $p
+
+# Liquid glass hides itself from pictures; its log says how it did.
+$p = Start-Islera (Config 'liquid-glass')
+Start-Sleep 6
+[Desk]::Keys($ctrl, $alt, $h); Start-Sleep 3
+[Desk]::Keys($ctrl, $alt, $h); Start-Sleep 60; Picture '6-liquid'
+Stop-Islera 'liquid' $p
+
+# Something that fills the screen and is called a game: the strip, by itself.
+$p = Start-Islera (Config 'dark' @{ strip = @{ on = $true; games = @('powershell') } })
+Start-Sleep 6
+$game = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-Command', @'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$f = New-Object Windows.Forms.Form
+$f.FormBorderStyle = 'None'; $f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.StartPosition = 'Manual'; $f.BackColor = 'DarkGreen'
+$t = New-Object Windows.Forms.Timer; $t.Interval = 16; $n = 0
+$t.Add_Tick({ $script:n++; $f.BackColor = [Drawing.Color]::FromArgb(20, 60 + $script:n % 60, 40); if ($script:n -gt 700) { $f.Close() } })
+$f.Add_Shown({ $f.Activate(); $t.Start() })
+[Windows.Forms.Application]::Run($f)
+'@
+Start-Sleep 9; Picture '7-game'
+$game.WaitForExit(60000) | Out-Null
+Start-Sleep 5; Picture '8-after-the-game'
+# A newer version starts and says whose place it takes.
+$q = Start-Process $exe '--after', $p.Id -PassThru
+if (-not $p.WaitForExit(15000)) { $wrong.Add('take-over: the one before stayed') }
+Start-Sleep 5
+Stop-Islera 'game' $q
+
+$p = Start-Islera (Config 'dark') '--settings'
+Start-Sleep 6; Picture '9-settings'
+Stop-Islera 'settings' $p
+
+Remove-Item "$dir\data" -Recurse -Force -ErrorAction SilentlyContinue
+if ($wrong.Count) { $wrong | ForEach-Object { Write-Host "::error::$_" }; exit 1 }
+Write-Host 'All of it went well.'

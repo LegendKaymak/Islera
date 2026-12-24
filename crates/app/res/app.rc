@@ -1,0 +1,24 @@
+#pragma code_page(65001)
+1 ICON "islera.ico"
+1 24 "app.manifest"
+
+1 VERSIONINFO
+FILEVERSION HDX_VERSION
+PRODUCTVERSION HDX_VERSION
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "Legend Kaymak"
+      VALUE "FileDescription", "Islera"
+      VALUE "LegalCopyright", "Copyright (c) 2026 Legend Kaymak. MIT licence."
+      VALUE "OriginalFilename", "islera.exe"
+      VALUE "ProductName", "Islera"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
