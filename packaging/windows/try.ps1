@@ -43,7 +43,9 @@ function Picture($name) {
     $g.Dispose(); $b.Dispose()
 }
 
+# Without settings: a second start, with what the first has kept.
 function Start-Islera($config, $with) {
+    if (-not $config) { return Start-Process $exe -PassThru }
     Remove-Item "$dir\data" -Recurse -Force -ErrorAction SilentlyContinue
     New-Item "$dir\data" -ItemType Directory | Out-Null
     $config | ConvertTo-Json -Depth 6 | Set-Content "$dir\data\config.json"
@@ -96,12 +98,20 @@ $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 [Desk]::Keys($esc); Start-Sleep 50
 Stop-Islera 'everything' $p
 
+# The same once more, untouched: what it uses at rest.
+$p = Start-Islera
+Start-Sleep 64
+Stop-Islera 'rest' $p
+
 # Liquid glass hides itself from pictures; its log says how it did.
 $p = Start-Islera (Config 'liquid-glass')
 Start-Sleep 6
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 3
-[Desk]::Keys($ctrl, $alt, $h); Start-Sleep 60; Picture '6-liquid'
+[Desk]::Keys($ctrl, $alt, $h); Start-Sleep 20; Picture '6-liquid'
 Stop-Islera 'liquid' $p
+$p = Start-Islera
+Start-Sleep 64
+Stop-Islera 'liquid-rest' $p
 
 # Something that fills the screen and is called a game: the strip, by itself.
 $p = Start-Islera (Config 'dark' @{ strip = @{ on = $true; games = @('powershell') } })

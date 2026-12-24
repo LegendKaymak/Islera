@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build
@@ -18,13 +18,16 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      # The one it is written with, so that the lints are the same.
+      - run: |
+          rustup toolchain install 1.97.0 --profile minimal --component clippy,rustfmt
+          rustup default 1.97.0
       - name: Package
         shell: pwsh
         run: packaging/windows/package.ps1
       - name: Try it on this Windows
         shell: pwsh
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: packaging/windows/try.ps1
       - name: Tests
         if: ${{ !cancelled() }}
@@ -34,12 +37,20 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets -- -D warnings
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: trial
-          path: trial/*
-          if-no-files-found: ignore
+      # The pictures and logs, on a branch of their own that holds only the last.
+      - name: Keep the trial
+        if: ${{ !cancelled() && github.event.repository.private }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (-not (Test-Path trial)) { exit 0 }
+          Set-Location trial
+          git init -q -b trial
+          git add -A
+          git -c user.name=$env:GITHUB_REPOSITORY_OWNER -c user.email="$env:GITHUB_REPOSITORY_OWNER_ID+$env:GITHUB_REPOSITORY_OWNER@users.noreply.github.com" commit -qm "Trial of $env:GITHUB_SHA"
+          git push -qf "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" trial
+          if ($LASTEXITCODE -ne 0) { throw 'The trial was not kept.' }
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

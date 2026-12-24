@@ -58,6 +58,14 @@ fn program() -> (Handle, HWND, Receiver<(usize, isize)>) {
     (h.into(), h, heard)
 }
 
+/// Windows of the island are looked for by their class: those of one test
+/// must not be found by another.
+static ISLAND: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn alone_with_the_island() -> std::sync::MutexGuard<'static, ()> {
+    ISLAND.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// What `Shell_NotifyIcon` sends to the taskbar.
 fn call(op: u32, h: HWND, flags: u32, icon: u32, tip: &str, version: u32) -> Vec<u8> {
     let mut b = vec![0u8; 8 + 956];
@@ -105,9 +113,10 @@ fn a_program_s_icon_comes_to_the_dock_and_hears_its_clicks() {
     // It comes, with its picture and what it says of itself.
     assert_eq!(send(tray, h, &call(corner::ADD, h, 7, icon.0 as usize as u32, "Merhaba\nikinci satır", 0)), 1);
     assert!(wait(&news, 3, |n| (n == News::Corner).then_some(())).is_some());
-    let icons = host.icons();
+    // On a real desktop those of other programs come too.
+    let icons: Vec<_> = host.icons().into_iter().filter(|i| i.id == Id::Window(h.0 as usize as u32, 7)).collect();
     assert_eq!(icons.len(), 1);
-    assert_eq!((icons[0].id, icons[0].name().as_str()), (Id::Window(h.0 as usize as u32, 7), "Merhaba"));
+    assert_eq!(icons[0].name(), "Merhaba");
     assert!(icons[0].picture.as_ref().is_some_and(|p| p.width > 0));
     assert!(icons[0].program.to_lowercase().ends_with(".exe"), "{}", icons[0].program);
     // Clicks arrive as the program asked for them.
@@ -156,6 +165,7 @@ fn a_program_s_icon_comes_to_the_dock_and_hears_its_clicks() {
 
 #[test]
 fn every_pair_of_windows_can_be_made_moved_and_taken_down() {
+    let _alone = alone_with_the_island();
     for make in [IslandWindows::new, IslandWindows::dock, IslandWindows::start, IslandWindows::menu] {
         let mut w = make().unwrap();
         w.place(RectI { left: 10, top: 10, right: 410, bottom: 110 }, RectI { left: 100, top: 20, right: 300, bottom: 60 });
@@ -258,6 +268,7 @@ fn another_copy() {
 
 #[test]
 fn a_new_version_takes_the_place_of_the_old_one() {
+    let _alone = alone_with_the_island();
     let dir = std::env::temp_dir().join("islera-another");
     std::fs::create_dir_all(&dir).unwrap();
     let other = dir.join("older.exe");

@@ -14,7 +14,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install stable --profile minimal
+      - run: rustup toolchain install 1.97.0 --profile minimal && rustup default 1.97.0
       - name: The tag is the version
         shell: pwsh
         run: |
