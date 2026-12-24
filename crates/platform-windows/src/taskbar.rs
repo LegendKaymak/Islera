@@ -389,7 +389,8 @@ pub fn small_pictures(post: Post, of: Vec<String>, px: u32) {
         let mut again = Vec::new();
         for o in of {
             let n = number(&o);
-            let file = dir.join(format!("{n:016x}-{px}.png"));
+            // "b": since the frame around small ones is taken off.
+            let file = dir.join(format!("{n:016x}-{px}b.png"));
             let kept = std::fs::read(&file).ok().and_then(|b| crate::pictures::decode(&b, px).ok());
             // Not all of them on the same day.
             let fresh = kept.is_some() && age(&file).is_some_and(|d| d < Duration::from_secs(86_400 * (3 + n % 4)));
@@ -419,7 +420,8 @@ pub fn small_pictures(post: Post, of: Vec<String>, px: u32) {
         }
         // Those of programs that are gone.
         for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            if age(&f.path()).is_some_and(|d| d > Duration::from_secs(86_400 * 60)) {
+            let before = !f.file_name().to_string_lossy().ends_with("b.png");
+            if before || age(&f.path()).is_some_and(|d| d > Duration::from_secs(86_400 * 60)) {
                 let _ = std::fs::remove_file(f.path());
             }
         }

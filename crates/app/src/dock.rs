@@ -211,7 +211,7 @@ impl DockPart {
     }
 
     /// Stays in sight while something of it is open; `quiet`, it tells no
-    /// names, since a menu is in their place. `start`: that is our Start menu.
+    /// names, since a menu or Start is in their place. `start`: that is our Start menu.
     pub fn stay(&mut self, stays: bool, quiet: bool, start: bool) {
         self.moving |= self.stays != stays || self.dock.quiet != quiet || self.dock.start_open != start;
         (self.stays, self.dock.quiet, self.dock.start_open) = (stays, quiet, start);

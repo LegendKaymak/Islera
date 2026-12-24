@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.6.1
+
+- Icons of older programs were a dot in an empty frame in the Start menu and on
+  the dock: Windows draws that frame around a small icon it is asked for large.
+  The frame is taken off and the icon fills its place.
+- The dock's name tags and previews no longer come out from behind the open
+  Start menu.
+- The FPS strip's line has no hole while there is little to show yet.
+- Every version is tried on a real Windows before it goes out: it starts, opens
+  every section, the Start menu, a right-click menu, a game's strip and the
+  settings, is taken over by a second one, is ended the hard way, and Windows'
+  taskbar has to be back. The pictures of that are kept.
+
+
 ## 2.6.0
 
 Games

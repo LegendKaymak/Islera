@@ -2558,7 +2558,7 @@ impl App {
             let hide = self.dark.0 || self.dark.1 || self.dock_full;
             let menu = self.menu.as_ref().is_some_and(MenuPart::is_open);
             let start = self.start.as_ref().is_some_and(StartPart::is_open);
-            d.stay(menu || start, menu, start);
+            d.stay(menu || start, menu || start, start);
             d.status(self.cfg.dock.status.then(|| Status::of(&self.model, &self.cfg, self.tr)));
             match d.draw(&mut self.graphics, &self.images, &self.cfg, &self.themes, self.tr, self.dock_display, hide, frame, system::now()) {
                 Ok(next) => busy = busy.into_iter().chain(next).min(),

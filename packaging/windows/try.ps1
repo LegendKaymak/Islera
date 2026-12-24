@@ -6,6 +6,8 @@ Set-Location (Join-Path $PSScriptRoot '..\..')
 $dir = (Get-ChildItem dist -Directory | Select-Object -First 1).FullName
 $exe = "$dir\islera.exe"
 $out = (New-Item trial -ItemType Directory -Force).FullName
+# The very program that was tried is kept with what it did.
+Copy-Item $exe $out
 $wrong = [Collections.Generic.List[string]]::new()
 
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
