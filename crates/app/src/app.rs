@@ -93,6 +93,8 @@ struct SettingsPart {
     ui: Settings,
     drawn: Option<Scene>,
     last: Instant,
+    /// When something in it last looked different.
+    changed: Instant,
     moving: bool,
     /// Last, so that the canvas goes before its window.
     window: SettingsWindow,
@@ -2105,7 +2107,7 @@ impl App {
             let window = SettingsWindow::new(self.tr.get("set.title"), WINDOW)?;
             window.show(Some(self.display.rect));
             let canvas = Canvas::new(&self.graphics, window.handle, window.pixels(), Work::Settings)?;
-            Ok(SettingsPart { canvas, ui: Settings::default(), drawn: None, last: Instant::now(), moving: false, window })
+            Ok(SettingsPart { canvas, ui: Settings::default(), drawn: None, last: Instant::now(), changed: Instant::now(), moving: false, window })
         };
         match open() {
             Ok(s) => {
@@ -2328,7 +2330,7 @@ impl App {
             g.rest();
         }
         // Settings may stay open behind other windows for hours.
-        let changing = self.settings.as_ref().is_some_and(|s| s.last.elapsed().as_millis() < u128::from(TRIM_MS.0));
+        let changing = self.settings.as_ref().is_some_and(|s| s.changed.elapsed().as_millis() < u128::from(TRIM_MS.0));
         if self.island.is_open() || changing || self.rest_at.is_some() {
             self.trim_at = now + TRIM_MS.0;
         } else if now >= self.trim_at {
@@ -2789,6 +2791,7 @@ impl App {
             let glass = (t.backdrop == Backdrop::Blur).then_some(Glass { shape, how: How::Blurred, pane: usize::MAX });
             s.canvas.draw(&mut self.graphics, &scene, &self.images, s.window.scale(), glass, &mut self.liquid)?;
             s.drawn = Some(scene);
+            s.changed = Instant::now();
         }
         Ok(s.moving.then(|| frame.saturating_sub(s.last.elapsed())))
     }
