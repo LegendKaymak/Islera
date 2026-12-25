@@ -324,3 +324,14 @@ fn a_new_version_takes_the_place_of_the_old_one() {
     assert!(matches!(copies, system::Copies::Alone(_, true)), "it makes room when it was told to");
     assert_eq!(child.wait().unwrap().code(), Some(7));
 }
+
+#[test]
+fn the_panels_are_served_whatever_this_machine_has() {
+    let (post, news) = news();
+    let switches = hdx_platform_windows::switches::Panel::start(post.clone());
+    assert!(wait(&news, 30, |n| if let News::Switches(_) = n { Some(()) } else { None }).is_some());
+    drop(switches);
+    let reader = hdx_platform_windows::notices::Reader::start(post);
+    assert!(wait(&news, 30, |n| if let News::Notices(_) = n { Some(()) } else { None }).is_some());
+    drop(reader);
+}

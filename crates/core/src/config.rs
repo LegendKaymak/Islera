@@ -266,6 +266,8 @@ pub struct Dock {
     pub status: bool,
     /// The Start button opens Islera's own menu, not Windows'.
     pub own_start: bool,
+    /// So do the quick settings and what the clock opens.
+    pub own_panels: bool,
     /// Other programs' icons next to the clock, while Windows' taskbar is away.
     pub corner: bool,
     /// From the bottom of the screen, in units.
@@ -282,6 +284,7 @@ impl Default for Dock {
             show_running: true,
             status: true,
             own_start: true,
+            own_panels: true,
             corner: true,
             gap: 6.0,
             edge: DockEdge::Bottom,

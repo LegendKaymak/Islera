@@ -43,9 +43,10 @@ pub enum Work {
     Start,
     Menu,
     Settings,
+    Panel,
 }
 
-const WORK: [&str; 8] = ["glass", "windows", "icons", "island", "dock", "start", "menu", "settings"];
+const WORK: [&str; 9] = ["glass", "windows", "icons", "island", "dock", "start", "menu", "settings", "panel"];
 
 /// How often, and how many microseconds in all.
 static DONE: [(AtomicU64, AtomicU64); WORK.len()] = [const { (AtomicU64::new(0), AtomicU64::new(0)) }; WORK.len()];

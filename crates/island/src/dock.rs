@@ -25,6 +25,7 @@ use crate::cards::{Card, Cards};
 use crate::menu::MenuOf;
 use crate::model::{Battery, Logo, Model, Volume};
 use crate::motion::{self, LIFE_MS, lerp};
+use crate::panel::PanelKind;
 use crate::view::sky_icon;
 
 /// How much the button under the pointer grows.
@@ -135,6 +136,8 @@ pub struct Status {
     pub volume: Option<Volume>,
     pub online: bool,
     pub battery: Option<Battery>,
+    /// Programs have told something since the clock was last clicked.
+    pub news: bool,
 }
 
 impl Status {
@@ -153,6 +156,7 @@ impl Status {
             volume: m.volume,
             online: m.online,
             battery: m.battery,
+            news: false,
         }
     }
 
@@ -952,6 +956,12 @@ impl Dock {
             motion::roll_centered(&self.ease, "dock-clock", a, RectF::new(b.x, b.cy() - 14.5 * k, b.w, 17.0 * k), TextStyle::new(big * k, 700), ink, s);
             s.text(z, RectF::new(b.x, b.cy() + 1.5 * k, b.w, 13.0 * k), TextStyle::new(9.5 * k, 600).center(), dim);
         };
+        if slot == Slot::Clock {
+            let k2 = self.ease.glow(key("dock-news"), st.news).clamp(0.0, 1.0);
+            if k2 > 0.01 {
+                s.circle(b.right() - 5.0 * k, b.y + 5.0 * k, 3.4 * k * k2, t.accent);
+            }
+        }
         match slot {
             Slot::Clock => two(
                 s,
@@ -1251,6 +1261,12 @@ impl Dock {
         self.hits.iter().find(|(_, s)| *s == Slot::Corner).map(|(r, _)| *r)
     }
 
+    /// Where a panel opens: over the signs, or over the clock.
+    pub fn end_rect(&self, kind: PanelKind) -> Option<RectF> {
+        let of = if kind == PanelKind::Quick { Slot::Quick } else { Slot::Clock };
+        self.hits.iter().find(|(_, s)| *s == of).map(|(r, _)| *r)
+    }
+
     /// Whether it is over the quick settings, where the speaker is.
     pub fn over_quick(&self) -> bool {
         self.pointer.is_some_and(|(x, y)| self.hits.iter().any(|(r, s)| *s == Slot::Quick && r.contains(x, y)))
@@ -1429,6 +1445,7 @@ mod tests {
 
     fn status() -> Status {
         Status {
+            news: false,
             clock: "21:47".into(),
             date: "16 Ara".into(),
             weather: Some((Icon::Rain, "9°".into(), "Yağmurlu · İzmir".into())),

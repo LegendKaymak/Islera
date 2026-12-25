@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.8.0
+
+- Quick settings of its own over the signs on the dock: Wi-Fi with the networks
+  in reach, Bluetooth, dark mode, microphone, game mode, snip, project, night
+  light, the screen's light, the sound and where it comes out.
+- Notifications of its own over the clock: what programs have told, to be
+  opened, dropped one by one or all at once, and the month under it. A dot on
+  the clock says that something is new. Nothing of it is written down.
+- Both follow the theme and are read only while they are needed. They can be
+  switched off under Settings, Dock; Win+A and Win+N open Windows' own as ever.
+
 ## 2.7.1
 
 - A game that has the screen for itself ("Fullscreen", as Valorant is set by

@@ -17,6 +17,13 @@ pub struct Moment {
     pub second: u32,
 }
 
+/// Before the clock was asked.
+impl Default for Moment {
+    fn default() -> Self {
+        Self { date: Date::new(2000, 1, 1), hour: 0, minute: 0, second: 0 }
+    }
+}
+
 impl Moment {
     pub fn clock(&self, h24: bool, seconds: bool) -> String {
         let h = if h24 { self.hour } else { (self.hour + 11) % 12 + 1 };

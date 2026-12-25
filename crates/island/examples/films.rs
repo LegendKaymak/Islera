@@ -185,6 +185,7 @@ fn main() {
     m.apps = vec![app("Dosyalar", &[1]), app("Tarayıcı", &[2, 3]), app("Müzik", &[4]), app("Notlar", &[]), app("Terminal", &[5]), app("Fotoğraflar", &[])];
     m.images.insert("Müzik".into(), Logo { id: art, full: true });
     m.status = Some(Status {
+        news: true,
         clock: "21:47".into(),
         date: "23 Ara".into(),
         weather: Some((Icon::Rain, "9°".into(), "Yağmurlu".into())),

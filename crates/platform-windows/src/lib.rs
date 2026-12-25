@@ -21,6 +21,7 @@ pub mod logos;
 pub mod media;
 pub mod monitor;
 pub mod net;
+pub mod notices;
 pub mod online;
 pub mod osd;
 mod paint;
@@ -28,6 +29,7 @@ pub mod pictures;
 pub mod programs;
 pub mod shelf;
 mod shoulders;
+pub mod switches;
 pub mod system;
 pub mod taskbar;
 pub mod tools;
@@ -104,6 +106,10 @@ pub enum News {
     Walls(wallpapers::News),
     /// Pictures a second on the screen that is counted.
     Frames(Option<f32>),
+    /// The machine's switches, while a panel shows them.
+    Switches(hdx_core::panel::Switches),
+    /// What programs have told; `None` where Windows doesn't let us read it.
+    Notices(Option<Vec<hdx_core::panel::Notice>>),
     /// For the dock: Windows' pins when asked for, and the open windows.
     Dock(Option<Vec<hdx_core::dock::Pin>>, Vec<hdx_core::dock::Window>),
     /// A dock button's picture, by what it shows.

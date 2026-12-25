@@ -98,6 +98,18 @@ $middle = [int]($s.Width / 2)
 # The dock's first button, with the icons this machine has.
 [Desk]::Click($middle - 194, $s.Height - 29, $false); Start-Sleep 2; Picture '4-start'
 [Desk]::Keys($esc); Start-Sleep 1
+# The panels over the clock and the signs beside it, with something told.
+Start-Process powershell -Wait -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', @'
+$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$null = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+$x = New-Object Windows.Data.Xml.Dom.XmlDocument
+$x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>Deneme bildirimi</text><text>Islera bunu kendi panelinde gosterir.</text></binding></visual></toast>')
+$id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show((New-Object Windows.UI.Notifications.ToastNotification $x))
+'@
+[Desk]::Click($middle + 90, $s.Height - 30, $false); Start-Sleep 5; Picture '4-quick'
+[Desk]::Click($middle + 141, $s.Height - 30, $false); Start-Sleep 5; Picture '4-notices'
+[Desk]::Keys($esc); Start-Sleep 1
 # The island's sections, one after the other.
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 1
 foreach ($i in 1..12) { [Desk]::Click($middle - 218 + 36 * $i, 29, $false); Start-Sleep 2; Picture ('tab-{0:00}' -f $i) }

@@ -8,6 +8,8 @@ mod dock;
 #[cfg(windows)]
 mod menu;
 #[cfg(windows)]
+mod panel;
+#[cfg(windows)]
 mod start;
 
 #[cfg(windows)]

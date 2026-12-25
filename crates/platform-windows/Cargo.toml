@@ -25,7 +25,8 @@ hdx-island.workspace = true
 windows-core = "0.101"
 windows = { version = "0.101", features = [
     "Wdk_System_SystemInformation",
-    "Devices", "Devices_Geolocation",
+    "ApplicationModel", "Devices", "Devices_Geolocation", "Devices_Radios", "Networking", "Networking_Connectivity",
+    "UI_Notifications", "UI_Notifications_Management", "Win32_NetworkManagement_WiFi", "Win32_System_Rpc", "Win32_System_Wmi",
     "Foundation", "Foundation_Collections", "Foundation_Numerics",
     "Graphics", "Graphics_DirectX",
     "Media", "Media_Control", "Media_MediaProperties", "Media_Transcoding",

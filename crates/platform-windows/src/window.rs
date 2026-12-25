@@ -46,6 +46,8 @@ const FELT_CLASS: PCWSTR = w!("Islera.Pointer");
 const SETTINGS_CLASS: PCWSTR = w!("Islera.Settings");
 const DOCK_CLASS: PCWSTR = w!("Islera.Dock");
 const DOCK_FELT_CLASS: PCWSTR = w!("Islera.DockPointer");
+const PANEL_CLASS: PCWSTR = w!("Islera.Panel");
+const PANEL_FELT_CLASS: PCWSTR = w!("Islera.PanelPointer");
 const START_CLASS: PCWSTR = w!("Islera.Start");
 const START_FELT_CLASS: PCWSTR = w!("Islera.StartPointer");
 const MENU_CLASS: PCWSTR = w!("Islera.Menu");
@@ -502,6 +504,11 @@ impl IslandWindows {
     /// The Start menu's pair.
     pub fn start() -> Result<Self> {
         Self::of(START_CLASS, START_FELT_CLASS)
+    }
+
+    /// The pair of the panels over the end of the dock.
+    pub fn panel() -> Result<Self> {
+        Self::of(PANEL_CLASS, PANEL_FELT_CLASS)
     }
 
     /// The pair of the right button's menu.

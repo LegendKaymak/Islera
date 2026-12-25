@@ -12,13 +12,14 @@ use hdx_core::game::{self, Played};
 use hdx_core::geom::Anchor;
 use hdx_core::i18n::Tr;
 use hdx_core::lists::Shelf;
+use hdx_core::panel::Notice;
 use hdx_core::theme::{Backdrop, Found, Theme, ThemeId, resolve};
 use hdx_core::update::{Release, State as Latest};
 use hdx_core::wallpapers::Pick;
 use hdx_core::{RectF, RectI};
 use hdx_island::{
-    Answer, Arrange, Battery, Do, Effect, Frame, Frames, Island, Key as IslandKey, Kind, Lock, Logo, Lyrics, Menu, MenuAt, MenuEffect, MenuFacts, MenuOf, Model, Peek, Process,
-    Shelved, StartEffect, Status, Switch, Told, Volume, Wall, find_in,
+    Answer, Arrange, Battery, Do, Effect, Frame, Frames, Island, Key as IslandKey, Kind, Lock, Logo, Lyrics, Menu, MenuAt, MenuEffect, MenuFacts, MenuOf, Model, PanelEffect,
+    PanelKind, Peek, Process, Shelved, StartEffect, Status, Switch, Told, Volume, Wall, find_in,
 };
 use hdx_platform_windows::audio::Audio;
 use hdx_platform_windows::desktop::{self, Display};
@@ -36,11 +37,14 @@ use hdx_platform_windows::update::{self, Waiting};
 use hdx_platform_windows::wallpapers::{self, News as WallNews};
 use hdx_platform_windows::watch::{Wanted, Watch};
 use hdx_platform_windows::window::{self, Event, IslandWindows, Key, Pump, SettingsWindow, VolumeKey};
-use hdx_platform_windows::{Handle, News, Post, Result, clipboard, corner, dialogs, icons, jumps, log, logos, online, osd, pictures, system, system::Copies, taskbar, tools};
+use hdx_platform_windows::{
+    Handle, News, Post, Result, clipboard, corner, dialogs, icons, jumps, log, logos, notices, online, osd, pictures, switches, system, system::Copies, taskbar, tools,
+};
 use std::collections::HashSet;
 
 use crate::dock::{Asked, Bar, DockPart};
 use crate::menu::MenuPart;
+use crate::panel::PanelPart;
 use crate::start::{ICON_PX, StartPart};
 use hdx_renderer::path::Shape;
 use hdx_renderer::{Images, Scene};
@@ -82,6 +86,8 @@ const SHOT_AFTER_MS: u64 = 350;
 const MOVED_MS: u64 = 120;
 /// How often it is looked whether a game took the screen for itself.
 const FULL_MS: u64 = 1_500;
+/// How long after the start what programs have told is first read.
+const READ_MS: u64 = 7_000;
 
 /// Between two looks at the screen behind liquid glass.
 const LIQUID_MS: u64 = 40;
@@ -148,6 +154,17 @@ struct App {
     /// When to look at the weather again.
     weather_at: Option<u64>,
     start: Option<StartPart>,
+    panel: Option<PanelPart>,
+    /// Sets the machine's switches, while the quick settings are open.
+    switches: Option<switches::Panel>,
+    /// Reads what programs tell; `None` in `notices` is not knowing.
+    reader: Option<notices::Reader>,
+    notices: Option<Vec<Notice>>,
+    denied: bool,
+    /// When the newest of those already seen came, in seconds since 1970.
+    told_seen: Option<i64>,
+    reads_often: bool,
+    began: u64,
     /// The menu of the right button, once it was first asked for.
     menu: Option<MenuPart>,
     /// When to read the list of programs before anybody asks.
@@ -441,6 +458,14 @@ impl App {
             shelf_file: dir.join("shelf.json"),
             weather_at: Some(0),
             start: None,
+            panel: None,
+            switches: None,
+            reader: None,
+            notices: None,
+            denied: false,
+            told_seen: None,
+            reads_often: false,
+            began: system::now(),
             menu: None,
             programs_at: Some(system::now() + PROGRAMS_MS),
             rest_at: Some(system::now() + 2 * REST_MS),
@@ -644,6 +669,7 @@ impl App {
         let works = liquid::hide_from_capture(self.windows.seen, may)
             && self.dock.as_ref().is_none_or(|d| d.bend(may))
             && self.start.as_ref().is_none_or(|s| s.bend(may))
+            && self.panel.as_ref().is_none_or(|p| p.bend(may))
             && self.menu.as_ref().is_none_or(|m| m.bend(may))
             && may;
         self.found.bright &= works;
@@ -802,6 +828,7 @@ impl App {
             match d.event(e, self.model.now, &self.cfg) {
                 Some(Asked::Search) => self.search_from_dock(),
                 Some(Asked::Start) => self.toggle_start(),
+                Some(Asked::Panel(kind)) => self.toggle_panel(kind),
                 Some(Asked::Weather) => self.weather_from_dock(),
                 // As over the speaker on Windows' own taskbar.
                 Some(Asked::Volume(up)) => self.volume_key(if up { VolumeKey::Up } else { VolumeKey::Down }),
@@ -836,6 +863,20 @@ impl App {
             )
         {
             return self.start_event(e);
+        }
+        if self.panel.as_ref().is_some_and(|p| p.owns(from)) {
+            let effect = match e {
+                Event::Move(..) | Event::Leave | Event::Press(..) | Event::Release(..) | Event::Cancel | Event::Wheel(_) | Event::Deactivated | Event::Close => {
+                    self.panel.as_mut().and_then(|p| p.event(e))
+                }
+                Event::Key(Key::Copy | Key::Paste) | Event::Char(_) | Event::Context(..) => None,
+                Event::Key(k) => self.panel.as_mut().and_then(|p| p.key(island_key(k))),
+                _ => None,
+            };
+            if let Some(effect) = effect {
+                self.panel_does(effect);
+            }
+            return;
         }
         match e {
             Event::Move(x, y) => self.pointer(x, y),
@@ -975,7 +1016,7 @@ impl App {
                 if self.brightness.is_none() || far >= 3 {
                     self.brightness = Some(v);
                 }
-                if far >= 3 {
+                if far >= 3 && !self.panel.as_ref().is_some_and(|p| p.shows(PanelKind::Quick)) {
                     self.tell(Told::Brightness(f32::from(v) / 100.0));
                 }
                 if self.brightness.is_some() && self.cfg.alerts.brightness && self.shows_alone() && !self.island.is_open() {
@@ -1091,6 +1132,9 @@ impl App {
         }
         if let Some(s) = &self.start {
             s.raise();
+        }
+        if let Some(p) = &self.panel {
+            p.raise();
         }
         if let Some(m) = &self.menu {
             m.raise();
@@ -1280,8 +1324,8 @@ impl App {
             Do::End => taskbar::end(windows),
             Do::Pin => self.pin(&of),
             Do::Search => self.search_from_dock(),
-            Do::Quick => taskbar::quick_settings(),
-            Do::Notices => taskbar::notifications(),
+            Do::Quick => self.toggle_panel(PanelKind::Quick),
+            Do::Notices => self.toggle_panel(PanelKind::Notices),
             Do::Weather => self.weather_from_dock(),
             Do::Refresh => self.weather_at = Some(0),
             Do::Place => {
@@ -1432,6 +1476,200 @@ impl App {
         self.programs_at = None;
         self.know();
         self.start_programs();
+    }
+
+    // ---- The panels over the dock's end -----------------------------------
+
+    fn panel_open(&self) -> bool {
+        self.panel.as_ref().is_some_and(PanelPart::is_open)
+    }
+
+    fn toggle_panel(&mut self, kind: PanelKind) {
+        let windows = || if kind == PanelKind::Quick { taskbar::quick_settings() } else { taskbar::notifications() };
+        if !self.cfg.dock.own_panels {
+            return windows();
+        }
+        if let Some(p) = self.panel.as_mut().filter(|p| p.shows(kind)) {
+            return p.close(true);
+        }
+        let Some(d) = &self.dock else { return windows() };
+        let (from, body) = (d.end_of(kind), d.body);
+        if self.panel.is_none() {
+            match PanelPart::new(&self.graphics) {
+                Ok(p) => {
+                    p.bend(self.bends);
+                    self.panel = Some(p);
+                }
+                Err(e) => {
+                    log::write(&format!("panel: {e}"));
+                    return windows();
+                }
+            }
+        }
+        let Some(p) = &mut self.panel else { return };
+        (p.model.notices, p.model.denied) = (self.notices.clone(), self.denied);
+        p.open(kind, from, body, self.cfg.dock.edge, self.dock_display);
+        match kind {
+            PanelKind::Quick => {
+                self.switches.get_or_insert_with(|| switches::Panel::start(self.post.clone()));
+            }
+            PanelKind::Notices => {
+                p.want_icons(&self.post);
+                self.told_seen = Some(system::unix_time());
+                self.reader.get_or_insert_with(|| notices::Reader::start(self.post.clone())).often(true);
+            }
+        }
+    }
+
+    /// What serves a panel goes with it; what programs tell is read now and
+    /// then as long as there is a clock to show it on.
+    fn look_after_panels(&mut self, now: u64) {
+        let shows = |kind| self.panel.as_ref().is_some_and(|p| p.shows(kind));
+        if self.switches.is_some() && !shows(PanelKind::Quick) {
+            self.switches = None;
+        }
+        let wanted = self.dock.is_some() && self.cfg.dock.status && self.cfg.dock.own_panels && !self.dock_full;
+        if wanted && self.reader.is_none() && now >= self.began + READ_MS {
+            self.reader = Some(notices::Reader::start(self.post.clone()));
+        } else if !wanted {
+            self.reader = None;
+        }
+        let often = shows(PanelKind::Notices);
+        if std::mem::replace(&mut self.reads_often, often) && !often {
+            self.told_seen = Some(system::unix_time());
+            if let Some(r) = &self.reader {
+                r.often(false);
+            }
+        }
+    }
+
+    fn told_by_programs(&mut self, n: Option<Vec<Notice>>) {
+        self.denied = n.is_none();
+        // Those from before this start are no news.
+        if let Some(all) = &n
+            && self.told_seen.is_none()
+        {
+            self.told_seen = Some(all.first().map_or(0, |n| n.at));
+        }
+        self.notices = n;
+        if let Some(p) = &mut self.panel {
+            (p.model.notices, p.model.denied) = (self.notices.clone(), self.denied);
+            if p.is_open() {
+                p.want_icons(&self.post);
+            }
+            p.stir();
+        }
+    }
+
+    fn panel_does(&mut self, e: PanelEffect) {
+        let set = |s| {
+            if let Some(p) = &self.switches {
+                p.set(s);
+            }
+        };
+        let Some(p) = &mut self.panel else { return };
+        // Shown as done at once; what came of it is told a moment later.
+        let mut shown = p.model.switches.clone().unwrap_or_default();
+        match e {
+            PanelEffect::Close => p.close(true),
+            PanelEffect::Open(uri) => {
+                p.close(false);
+                finder::open(uri);
+            }
+            PanelEffect::Shot => {
+                p.close(true);
+                finder::open("ms-screenclip:");
+            }
+            PanelEffect::Project => {
+                p.close(true);
+                taskbar::project();
+            }
+            PanelEffect::Game => {
+                if self.cfg.performance.gaming_mode {
+                    self.change(|c| c.performance.gaming_mode = false);
+                } else {
+                    p.close(true);
+                    self.island.close();
+                    self.tell(Told::Quiet);
+                    self.quiet_at = Some(self.model.now + QUIET_MS);
+                }
+            }
+            PanelEffect::Volume(v) => {
+                if let Some(Err(e)) = self.audio.as_ref().map(|a| a.set_volume(v)) {
+                    log::write(&format!("audio: {e}"));
+                }
+                self.model.volume = Some(Volume { level: v, muted: v <= 0.0 });
+            }
+            PanelEffect::Mute => {
+                if let Some(Err(e)) = self.audio.as_ref().map(Audio::toggle_mute) {
+                    log::write(&format!("audio: {e}"));
+                }
+            }
+            PanelEffect::Wifi(on) => {
+                shown.wifi = Some(on);
+                set(switches::Set::Wifi(on));
+            }
+            PanelEffect::Bluetooth(on) => {
+                shown.bluetooth = Some(on);
+                set(switches::Set::Bluetooth(on));
+            }
+            PanelEffect::Connect(profile) => set(switches::Set::Connect(profile)),
+            PanelEffect::Disconnect => set(switches::Set::Disconnect),
+            PanelEffect::Output(id) => {
+                shown.outputs.iter_mut().for_each(|o| o.on = o.id == id);
+                set(switches::Set::Output(id));
+            }
+            PanelEffect::Dark(on) => {
+                shown.dark = on;
+                set(switches::Set::Dark(on));
+            }
+            PanelEffect::Microphone => {
+                shown.hears = shown.hears.map(|h| !h);
+                set(switches::Set::Microphone);
+            }
+            PanelEffect::Light(v) => {
+                shown.light = Some(v);
+                set(switches::Set::Light(v));
+            }
+            PanelEffect::Take(id) => {
+                let target = self.notices.iter().flatten().find(|n| n.id == id).map(|n| n.target.clone()).filter(|t| !t.is_empty());
+                if let Some(t) = target {
+                    p.close(false);
+                    finder::open(&t);
+                }
+                self.drop_notices(|n| n.id == id);
+                if let Some(r) = &self.reader {
+                    r.remove(id);
+                }
+            }
+            PanelEffect::Drop(id) => {
+                self.drop_notices(|n| n.id == id);
+                if let Some(r) = &self.reader {
+                    r.remove(id);
+                }
+            }
+            PanelEffect::Clear => {
+                self.drop_notices(|_| true);
+                if let Some(r) = &self.reader {
+                    r.clear();
+                }
+            }
+        }
+        if let Some(p) = &mut self.panel {
+            if p.model.switches.is_some() {
+                p.model.switches = Some(shown);
+            }
+            p.stir();
+        }
+    }
+
+    fn drop_notices(&mut self, which: impl Fn(&Notice) -> bool) {
+        if let Some(all) = &mut self.notices {
+            all.retain(|n| !which(n));
+        }
+        if let Some(p) = &mut self.panel {
+            p.model.notices = self.notices.clone();
+        }
     }
 
     /// The menu's window, hidden. False when it can't be had.
@@ -1843,7 +2081,11 @@ impl App {
                 if self.cfg.island.volume_peek && self.shows_alone() && self.island.shows_volume() {
                     osd::keep_away(osd::Sign::Level);
                 }
-                if differs && self.cfg.island.volume_peek {
+                if let Some(p) = &mut self.panel {
+                    p.stir();
+                }
+                // Where it is turned it is seen as well.
+                if differs && self.cfg.island.volume_peek && !self.panel.as_ref().is_some_and(|p| p.shows(PanelKind::Quick)) {
                     self.island.peek(Peek::Volume, self.model.now);
                 }
             }
@@ -1937,7 +2179,17 @@ impl App {
                     self.model.push_copy(t);
                 }
             }
+            News::Switches(s) => {
+                if let Some(p) = &mut self.panel {
+                    p.model.switches = Some(s);
+                    p.stir();
+                }
+            }
+            News::Notices(n) => self.told_by_programs(n),
             News::StartPicture(of, p) => {
+                if let Some(panel) = self.panel.as_mut().filter(|p| p.wants(&of)) {
+                    panel.picture(of.clone(), p.clone(), &mut self.images);
+                }
                 let icon = match &mut self.start {
                     // It lets go of them itself.
                     Some(s) => s.picture(of.clone(), p, &mut self.images),
@@ -2398,12 +2650,12 @@ impl App {
                 finder::read_programs(self.post.clone());
             }
         }
-        if self.island.is_open() || self.start.as_ref().is_some_and(StartPart::is_open) || self.menu.as_ref().is_some_and(MenuPart::is_open) {
+        if self.island.is_open() || self.panel_open() || self.start.as_ref().is_some_and(StartPart::is_open) || self.menu.as_ref().is_some_and(MenuPart::is_open) {
             self.rest_at = Some(now + REST_MS);
         } else if self.rest_at.is_some_and(|at| now >= at) {
             self.rest_at = None;
             let g = &self.graphics;
-            let start = self.start.as_mut().map_or(Ok(()), |s| s.rest(g));
+            let start = self.start.as_mut().map_or(Ok(()), |s| s.rest(g)).and_then(|()| self.panel.as_mut().map_or(Ok(()), |p| p.rest(g)));
             if let Err(e) = start.and_then(|()| self.menu.as_mut().map_or(Ok(()), |m| m.rest(g))) {
                 log::write(&format!("rest: {e}"));
             }
@@ -2432,6 +2684,7 @@ impl App {
                 self.stand_over();
             }
         }
+        self.look_after_panels(now);
         self.share_volume_keys();
         osd::look();
         self.want_logos();
@@ -2715,8 +2968,10 @@ impl App {
             let hide = self.dark.0 || self.dark.1 || self.dock_full;
             let menu = self.menu.as_ref().is_some_and(MenuPart::is_open);
             let start = self.start.as_ref().is_some_and(StartPart::is_open);
-            d.stay(menu || start, menu || start, start);
-            d.status(self.cfg.dock.status.then(|| Status::of(&self.model, &self.cfg, self.tr)));
+            let panel = self.panel.as_ref().is_some_and(PanelPart::is_open);
+            d.stay(menu || start || panel, menu || start || panel, start);
+            let news = self.told_seen.zip(self.notices.as_ref().and_then(|n| n.first())).is_some_and(|(seen, n)| n.at > seen);
+            d.status(self.cfg.dock.status.then(|| Status { news, ..Status::of(&self.model, &self.cfg, self.tr) }));
             match d.draw(&mut self.graphics, &self.images, &self.cfg, &self.themes, self.tr, self.dock_display, hide, frame, system::now()) {
                 Ok(next) => busy = busy.into_iter().chain(next).min(),
                 // It must not take the island along: what fails again and again
@@ -2739,6 +2994,21 @@ impl App {
             }
             let theme = self.themes[usize::from(s.bright())];
             match s.draw(&mut self.graphics, &self.images, &self.cfg, &theme, self.tr, frame, system::now()) {
+                Ok(next) => busy = busy.into_iter().chain(next).min(),
+                Err(e) => self.start_over(&e),
+            }
+        }
+        if let Some(p) = &mut self.panel {
+            if self.dark.0 || self.dark.1 || self.dock.is_none() || self.dock_full {
+                p.close(false);
+            }
+            if p.is_open() {
+                let m = &mut p.model;
+                (m.volume, m.battery, m.moment, m.game) = (self.model.volume, self.model.battery, self.model.moment, self.cfg.performance.gaming_mode);
+                m.now = system::unix_time();
+            }
+            let theme = self.themes[usize::from(p.bright())];
+            match p.draw(&mut self.graphics, &self.images, &self.cfg, &theme, self.tr, frame, system::now()) {
                 Ok(next) => busy = busy.into_iter().chain(next).min(),
                 Err(e) => self.start_over(&e),
             }
@@ -2905,6 +3175,9 @@ impl App {
         if let Some(mut m) = self.menu.take() {
             m.release_images(&mut self.images);
         }
+        if let Some(mut p) = self.panel.take() {
+            p.release_images(&mut self.images);
+        }
         if let Some(mut s) = self.start.take() {
             s.release_images(&mut self.images);
             let own = &self.icons_own;
@@ -2960,6 +3233,8 @@ impl App {
         // Windows' taskbar and the dock's strip go back before anything else.
         self.menu = None;
         self.start = None;
+        self.panel = None;
+        self.reader = None;
         self.dock = None;
         self.windows.show(false);
         window::unwatch_front();

@@ -9,6 +9,7 @@ mod dock;
 mod menu;
 mod model;
 mod motion;
+mod panel;
 mod start;
 mod told;
 mod view;
@@ -19,6 +20,7 @@ pub use dock::{CornerIcon, Dock, DockEffect, DockFrame, DockModel, Says, Status,
 pub use menu::{Arrange, Do, Menu, MenuAt, MenuEffect, MenuFacts, MenuFrame, MenuOf, Switch, WIDTH as MENU_WIDTH, place as menu_place};
 pub use model::{Answer, Battery, Frames, Kind, Logo, Lyrics, Model, Peek, Process, Shelved, TimerMode, Timers, Volume, Wall, Walls};
 pub use motion::eager;
+pub use panel::{BODY as PANEL_BODY, Panel, PanelEffect, PanelFrame, PanelKind, PanelModel};
 pub use start::{BODY as START_BODY, Leave, Start, StartEffect, StartFrame, StartModel};
 pub use told::{Lock, Told, output_name};
 pub use view::{Action, Hit, Quick, theme_drop};

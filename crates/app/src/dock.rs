@@ -14,7 +14,7 @@ use hdx_core::i18n::Tr;
 use hdx_core::sampling::Sampling;
 use hdx_core::theme::{Backdrop, Found, Theme};
 use hdx_core::{RectF, RectI};
-use hdx_island::{Answer, CornerIcon, Dock, DockEffect, DockModel, Kind, Logo, MenuOf, Says, Status, listed};
+use hdx_island::{Answer, CornerIcon, Dock, DockEffect, DockModel, Kind, Logo, MenuOf, PanelKind, Says, Status, listed};
 use hdx_platform_windows::corner::{self as taskbar_corner, Host};
 use hdx_platform_windows::desktop::{self, Display};
 use hdx_platform_windows::graphics::{Another, Canvas, Glass, Graphics, How};
@@ -45,6 +45,8 @@ const LIQUID_MS: u64 = 50;
 
 /// What the app does for a dock's click that the dock can't.
 pub enum Asked {
+    /// One of the panels over the dock's end.
+    Panel(PanelKind),
     /// The island's search, or Windows' when the island has none.
     Search,
     /// The Start menu, ours or Windows'.
@@ -523,14 +525,8 @@ impl DockPart {
             }
             DockEffect::Start => Some(Asked::Start),
             DockEffect::Weather => Some(Asked::Weather),
-            DockEffect::Quick => {
-                taskbar::quick_settings();
-                None
-            }
-            DockEffect::Notices => {
-                taskbar::notifications();
-                None
-            }
+            DockEffect::Quick => Some(Asked::Panel(PanelKind::Quick)),
+            DockEffect::Notices => Some(Asked::Panel(PanelKind::Notices)),
             DockEffect::Desktop => {
                 taskbar::desktop();
                 self.look_at.0 = now + AFTER_CLICK_MS;
@@ -550,6 +546,11 @@ impl DockPart {
                 None
             }
         }
+    }
+
+    /// The quick settings' signs or the clock, on the screen.
+    pub fn end_of(&self, kind: PanelKind) -> RectI {
+        self.dock.end_rect(kind).map_or(self.body, |r| self.on_screen(r))
     }
 
     /// Something was started from elsewhere: its window is looked for.

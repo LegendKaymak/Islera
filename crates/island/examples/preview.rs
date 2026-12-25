@@ -628,6 +628,82 @@ fn main() {
     }
     println!("cut words of the start menu: {cut:#?}");
 
+    // The panels over the end of the dock.
+    use hdx_core::panel::{Net, Notice, Output, Switches};
+    use hdx_island::{Panel, PanelEffect, PanelKind, PanelModel};
+    let net = |name: &str, bars, on, known: bool| Net { name: name.into(), profile: if known { name.into() } else { String::new() }, bars, locked: true, on };
+    let told = |id, app: &str, title: &str, body: &str, ago: i64| Notice { id, app: app.into(), target: app.into(), title: title.into(), body: body.into(), at: 1_000_000 - ago };
+    let mut pm = PanelModel {
+        switches: Some(Switches {
+            wifi: Some(true),
+            bluetooth: Some(false),
+            net: "Ev Ağı".into(),
+            nets: Some(vec![net("Ev Ağı", 4, true, true), net("Ev Ağı 5G", 3, false, true), net("Kafe", 3, false, false), net("Komşu", 1, false, false)]),
+            outputs: vec![Output { id: "a".into(), name: "Hoparlör (Realtek Audio)".into(), on: true }, Output { id: "b".into(), name: "Kulaklık (Bluetooth)".into(), on: false }],
+            light: Some(0.7),
+            dark: true,
+            hears: Some(true),
+        }),
+        volume: model.volume,
+        battery: model.battery,
+        moment: model.moment,
+        now: 1_000_000,
+        notices: Some(vec![
+            told(1, "Posta", "Yeni e-posta", "Proje dosyaları eklendi. Yarına kadar bakabilir misin?", 20),
+            told(2, "Takvim", "Toplantı 15 dakika sonra", "", 600),
+            told(3, "Müzik", "Yeni albüm çıktı", "Takip ettiğin sanatçının yeni albümü bu gece yarısından beri dinlenebiliyor; ilk üç şarkı listene eklendi.", 7_200),
+        ]),
+        ..Default::default()
+    };
+    pm.images.insert("Müzik".into(), hdx_island::Logo { id: art, full: true });
+    let mut cut = Vec::new();
+    for (name, id, kind, page) in [
+        ("quick-liquid", ThemeId::LiquidGlass, PanelKind::Quick, 0),
+        ("quick-m3-light", ThemeId::ExpressiveLight, PanelKind::Quick, 0),
+        ("quick-nets", ThemeId::HyperGlass, PanelKind::Quick, 1),
+        ("quick-outputs", ThemeId::LiquidGlass, PanelKind::Quick, 2),
+        ("notices-liquid", ThemeId::LiquidGlass, PanelKind::Notices, 0),
+        ("notices-m3-light", ThemeId::ExpressiveLight, PanelKind::Notices, 0),
+        ("notices-denied", ThemeId::HyperGlass, PanelKind::Notices, 9),
+    ] {
+        let mut c = Config::default();
+        c.appearance.theme = id;
+        let t = resolve(&c.appearance, &Found::default());
+        let mut pm = pm.clone();
+        if page == 9 {
+            (pm.denied, pm.notices) = (true, None);
+        }
+        let mut p = Panel::default();
+        p.open(kind);
+        let mut f = p.frame(&pm, &c, &t, tr);
+        for i in 0..160 {
+            if i == 60 && (page == 1 || page == 2) {
+                // The arrow of the first tile, or the one after the sound.
+                let (x, y) = if page == 1 { (f.body.x + 171.0, f.body.y + 47.0) } else { (f.body.right() - 32.0, f.body.bottom() - 79.0) };
+                p.press(x, y);
+                assert_eq!(p.release(x, y), None::<PanelEffect>);
+            }
+            p.step(1.0 / 60.0, &c, true, &pm);
+            f = p.frame(&pm, &c, &t, tr);
+        }
+        cut.extend(cut_words(&f.scene, &fonts).into_iter().map(|w| format!("{name}: {w}")));
+        let mut m = wallpaper((f.canvas.0 * K) as u32, (f.canvas.1 * K) as u32);
+        let shape = hdx_renderer::path::Shape { rect: f.body, radius: f.radius, shoulder: None, drop: None };
+        if t.backdrop == Backdrop::Liquid {
+            refract(&mut m, shape, &f.beads, t.soft, K);
+        } else if t.backdrop == Backdrop::Blur {
+            frost(&mut m, shape, K, 22);
+        }
+        let (pane, on) = f.scene.cmds.split_at(f.pane);
+        draw(&hdx_renderer::Scene { cmds: pane.to_vec() }, &images, &fonts, &mut m, K);
+        if t.backdrop == Backdrop::Liquid {
+            rim_light(&mut m, shape, &f.beads, K);
+        }
+        draw(&hdx_renderer::Scene { cmds: on.to_vec() }, &images, &fonts, &mut m, K);
+        m.save_png(out.join(format!("{name}.png"))).unwrap();
+    }
+    println!("cut words of the panels: {cut:#?}");
+
     // The menus of the right mouse button.
     use hdx_core::dock::{App, Window};
     use hdx_core::jumps::{Group, How, Thing, Title};

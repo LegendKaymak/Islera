@@ -217,6 +217,7 @@ impl Page {
                 row("dock.status", toggle!(dock.status)).note("dock.status.d").when(|c| c.dock.enabled),
                 row("dock.corner", toggle!(dock.corner)).note("dock.corner.d").when(|c| c.dock.enabled && c.dock.hide_taskbar),
                 row("dock.own-start", toggle!(dock.own_start)).note("dock.own-start.d").when(|c| c.dock.enabled),
+                row("dock.own-panels", toggle!(dock.own_panels)).note("dock.own-panels.d").when(|c| c.dock.enabled && c.dock.status),
                 row("dock.auto", toggle!(dock.auto_hide)).when(|c| c.dock.enabled),
                 row("dock.previews", toggle!(dock.previews)).when(|c| c.dock.enabled),
                 row("dock.size", slider!(32.0, 72.0, 2.0, Show::Units, dock.size)).when(|c| c.dock.enabled),

@@ -16,7 +16,7 @@ icons!(
     Home, Media, Calendar, System, Timers, Controls, Settings, Play, Pause, Next, Previous, Speaker, SpeakerLow, Mute, Bolt, Left, Right, Up, Down, Close, Check, Reset, Plus,
     Minus, Bell, Game, Palette, Folder, Sliders, Shield, Info, Motion, Gauge, Pill, Grid, Notch, Line, Drop, Search, Spark, Tasks, Note, Clip, Pin, Trash, App, Caps, Microphone,
     Keyboard, Headset, Drive, Picture, Sun, Moon, Cloud, Rain, Snow, Storm, Fog, Tray, Camera, Crop, Quote, Desktop, Apps, Wifi, Offline, Place, Power, Lock, Out, Unpin, Terminal,
-    Exit, Cascade, Columns, Halves, Chip, Disk, Bar, Link, Mail, Hash,
+    Exit, Cascade, Columns, Halves, Chip, Disk, Bar, Link, Mail, Hash, Bluetooth,
 );
 
 impl Icon {
@@ -99,6 +99,7 @@ impl Icon {
             Icon::Desktop => p("M 4.5 5 L 19.5 5 C 20.6 5 21.5 5.9 21.5 7 L 21.5 15 C 21.5 16.1 20.6 17 19.5 17 L 4.5 17 C 3.4 17 2.5 16.1 2.5 15 L 2.5 7 C 2.5 5.9 3.4 5 4.5 5 Z M 9 20.5 L 15 20.5 M 12 17 L 12 20.5"),
             Icon::Apps => p("M 5.5 4 L 9 4 C 9.8 4 10.5 4.7 10.5 5.5 L 10.5 9 C 10.5 9.8 9.8 10.5 9 10.5 L 5.5 10.5 C 4.7 10.5 4 9.8 4 9 L 4 5.5 C 4 4.7 4.7 4 5.5 4 Z M 15 4 L 18.5 4 C 19.3 4 20 4.7 20 5.5 L 20 9 C 20 9.8 19.3 10.5 18.5 10.5 L 15 10.5 C 14.2 10.5 13.5 9.8 13.5 9 L 13.5 5.5 C 13.5 4.7 14.2 4 15 4 Z M 5.5 13.5 L 9 13.5 C 9.8 13.5 10.5 14.2 10.5 15 L 10.5 18.5 C 10.5 19.3 9.8 20 9 20 L 5.5 20 C 4.7 20 4 19.3 4 18.5 L 4 15 C 4 14.2 4.7 13.5 5.5 13.5 Z").circle(16.75, 16.75, 3.4),
             Icon::Wifi => p("M 3.5 9.8 C 8.2 5.2 15.8 5.2 20.5 9.8 M 6.6 13.2 C 9.6 10.3 14.4 10.3 17.4 13.2 M 9.6 16.5 C 10.9 15.3 13.1 15.3 14.4 16.5 M 12 19.2 L 12.1 19.2"),
+            Icon::Bluetooth => p("M 7 7.5 L 17 16.5 L 12 20.8 L 12 3.2 L 17 7.5 L 7 16.5"),
             Icon::Offline => p("M 3.5 9.8 C 4.6 8.7 5.9 7.9 7.3 7.3 M 11.2 6.4 C 14.6 6.2 18 7.3 20.5 9.8 M 6.6 13.2 C 7.5 12.3 8.6 11.7 9.8 11.4 M 9.6 16.5 C 10.9 15.3 13.1 15.3 14.4 16.5 M 12 19.2 L 12.1 19.2 M 4.5 4.5 L 19.5 19.5"),
             Icon::Power => p("M 12 3.5 L 12 11.5 M 7.2 6.4 C 5.2 7.8 4 10 4 12.6 C 4 17 7.6 20.5 12 20.5 C 16.4 20.5 20 17 20 12.6 C 20 10 18.8 7.8 16.8 6.4"),
             Icon::Lock => p("M 7.5 10.5 L 16.5 10.5 C 17.9 10.5 19 11.6 19 13 L 19 18 C 19 19.4 17.9 20.5 16.5 20.5 L 7.5 20.5 C 6.1 20.5 5 19.4 5 18 L 5 13 C 5 11.6 6.1 10.5 7.5 10.5 Z M 8 10.5 L 8 7.5 C 8 5.3 9.8 3.5 12 3.5 C 14.2 3.5 16 5.3 16 7.5 L 16 10.5 M 12 14.5 L 12 16.5"),

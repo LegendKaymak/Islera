@@ -5,7 +5,7 @@ By Legend Kaymak. [Türkçe](README.tr.md)
 
 ![The open island, media](docs/pictures/open-media.png)
 
-> **Version 2.7.1 preview.** It is cross-compiled from Linux; the tests for Windows were run on Wine, live behavior on Windows itself is unverified. The pictures are software-rendered previews with sample data. See [testing notes](TESTING.md).
+> **Version 2.8.0 preview.** It is cross-compiled from Linux; the tests for Windows were run on Wine, live behavior on Windows itself is unverified. The pictures are software-rendered previews with sample data. See [testing notes](TESTING.md).
 
 | | |
 |---|---|
@@ -41,6 +41,7 @@ By Legend Kaymak. [Türkçe](README.tr.md)
 - Every window of an app as a card with a live picture above its dock button; a click goes to it, the cross closes it
 - Right-click menus in the same theme: an app's recent files and tasks, run as administrator, close or end it, everything Win+X has on Start, the settings for clock, sound and network, Task Manager
 - A Start menu above the dock in the same theme: search, pinned apps, all apps, lock, sleep, restart, shut down
+- Quick settings and notifications above the dock in the same theme: Wi-Fi networks, Bluetooth, brightness, sound output, dark mode; what programs have told, and the month
 
 The dock takes the place of the Windows taskbar as soon as it is on, with the programs' icons next to the clock; a switch in setup and Dock settings keeps both. Recovery paths include the Dock menu, normal exit, a watchdog, the next start and `islera.exe --restore-taskbar`. Verify recovery on a test system first. See [architecture](ARCHITECTURE.md).
 

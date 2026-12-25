@@ -36,6 +36,11 @@ pub fn local_time() -> Moment {
     Moment { date: Date::new(i32::from(t.wYear), u32::from(t.wMonth), u32::from(t.wDay)), hour: t.wHour.into(), minute: t.wMinute.into(), second: t.wSecond.into() }
 }
 
+/// Seconds since 1970.
+pub fn unix_time() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
 /// (percent, plugged in); `None` on a PC without a battery.
 pub fn battery() -> Option<(u8, bool)> {
     const NO_BATTERY: u8 = 128;
