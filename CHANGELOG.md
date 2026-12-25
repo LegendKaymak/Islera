@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.8.2
+
+- No empty strip under maximised windows and the dock any more. Windows could
+  still keep its hidden taskbar's room when the dock asked for its own, and the
+  dock asked only once. It now looks again until the room is free, and tells
+  Windows once more that its bar hides when asking isn't enough.
+
 ## 2.8.1
 
 - Setup says on its Dock page that the dock is still in beta, may cause some

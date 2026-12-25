@@ -71,6 +71,23 @@ function Stop-Islera($name, $p) {
     if ($log -match 'PANIC|drawing failed|be drawn and stays away|graphics, dock') { $wrong.Add("${name}: see its log") }
 }
 
+# How much of the screen's foot Windows keeps free; the dock's own strip is 68.
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Foot {
+    [StructLayout(LayoutKind.Sequential)] struct R { public int l, t, r, b; }
+    [DllImport("user32.dll")] static extern bool SystemParametersInfoW(uint what, uint n, ref R r, uint f);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    public static int Kept() { R r = new R(); SystemParametersInfoW(0x30, 0, ref r, 0); return GetSystemMetrics(1) - r.b; }
+}
+'@
+function Foot($name) {
+    $kept = [Foot]::Kept()
+    Write-Host "${name}: $kept pixels kept free at the screen's foot"
+    if ($kept -gt 75) { $wrong.Add("${name}: $kept pixels are kept free at the foot") }
+}
+
 function Config($theme, $more = @{}) {
     $c = @{ version = 5; general = @{ welcomed = $true; language = 'tr'; updates = 'off' }; appearance = @{ theme = $theme }; dock = @{ enabled = $true; replace_taskbar = $true } }
     foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
@@ -90,7 +107,7 @@ Stop-Islera 'welcome' $p
 
 # Everything once, and a minute of rest for the note of what it uses.
 $p = Start-Islera (Config 'expressive')
-Start-Sleep 8; Picture '2-closed'
+Start-Sleep 8; Picture '2-closed'; Foot 'first start'
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 2; Picture '3-open'
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 2
 $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -156,7 +173,22 @@ Start-Sleep 5; Picture '8-after-the-game'
 $q = Start-Process $exe '--after', $p.Id -PassThru
 if (-not $p.WaitForExit(15000)) { $wrong.Add('take-over: the one before stayed') }
 Start-Sleep 5
+Foot 'after the take-over'
 Stop-Islera 'game' $q
+
+# One after the other takes the place, as when a new version is opened: the
+# taskbar comes back and goes again each time.
+$p = Start-Islera (Config 'dark')
+foreach ($i in 1..6) {
+    Start-Sleep -Milliseconds (1500 + 700 * $i)
+    $q = Start-Process $exe '--after', $p.Id -PassThru
+    if (-not $p.WaitForExit(15000)) { $wrong.Add("place ${i}: the one before stayed") }
+    $p = $q
+    foreach ($j in 1..5) { Start-Sleep 1; Write-Host "place $i, second ${j}: $([Foot]::Kept())" }
+    Start-Sleep 5; Foot "place $i"
+}
+Picture '8-places'
+Stop-Islera 'places' $p
 
 # An island that was put away comes back with its keys.
 $p = Start-Islera (Config 'dark' @{ island = @{ enabled = $false } })

@@ -20,7 +20,7 @@ use hdx_platform_windows::desktop::{self, Display};
 use hdx_platform_windows::graphics::{Another, Canvas, Glass, Graphics, How};
 use hdx_platform_windows::liquid::{self, Liquid};
 use hdx_platform_windows::log::Work;
-use hdx_platform_windows::taskbar::{self, Away, Held, Standing};
+use hdx_platform_windows::taskbar::{self, Away, Held, Mend, Standing};
 use hdx_platform_windows::window::{self, Event, IslandWindows};
 use hdx_platform_windows::{Handle, Post, Result, finder, icons, log};
 use hdx_renderer::path::Shape;
@@ -111,6 +111,10 @@ pub struct DockPart {
     reveal: f32,
     alpha: u8,
     check_strip: bool,
+    /// The screen it is on; when its foot is looked at next, and how many looks
+    /// have found room there that nobody stands in.
+    screen: RectI,
+    foot: (Option<Instant>, u32),
     /// Live pictures of windows, for their cards; none where Windows has none.
     thumbs: HashMap<u64, Option<taskbar::Thumbnail>>,
     /// How bright it is behind the dock; not as behind the island.
@@ -147,6 +151,8 @@ pub enum Bar {
 
 /// Tries at putting the taskbar away, and the pause between them.
 const TRIES: u32 = 10;
+/// Between two looks at the screen's foot.
+const FOOT: std::time::Duration = std::time::Duration::from_secs(1);
 const TRY_AGAIN: std::time::Duration = std::time::Duration::from_secs(3);
 
 impl DockPart {
@@ -176,6 +182,8 @@ impl DockPart {
             reveal: 1.0,
             alpha: 255,
             check_strip: false,
+            screen: RectI::default(),
+            foot: (None, 0),
             thumbs: HashMap::new(),
             seen: Default::default(),
             cards: Default::default(),
@@ -253,7 +261,7 @@ impl DockPart {
         if away == self.want_away {
             return;
         }
-        (self.want_away, self.try_at, self.failed) = (away, None, 0);
+        (self.want_away, self.try_at, self.failed, self.foot) = (away, None, 0, (None, 0));
         if !away {
             // Windows' own window for the icons is the first again before its
             // taskbar comes back.
@@ -304,9 +312,14 @@ impl DockPart {
             }),
         };
         match stands {
-            Ok(Standing::Fine) => Bar::Kept,
+            Ok(Standing::Fine) => {
+                self.look_at_foot();
+                Bar::Kept
+            }
             Ok(Standing::Gone) => {
                 // The screen's foot is free now: the dock moves down into it.
+                // Windows may take a moment more to let go: `look_at_foot`.
+                self.foot.0 = Some(Instant::now() + FOOT / 2);
                 self.check_position();
                 Bar::Kept
             }
@@ -332,6 +345,35 @@ impl DockPart {
         }
     }
 
+    /// Windows sometimes still keeps its hidden taskbar's strip when the dock
+    /// asks for its own: the dock then stood above an empty one, and so did
+    /// every maximised window.
+    fn look_at_foot(&mut self) {
+        let Some(a) = self.away.as_ref().filter(|a| a.is_gone()) else { return };
+        let Some(held) = self.held.filter(|_| !self.check_strip && self.foot.0.is_none_or(|t| Instant::now() >= t)) else { return };
+        self.foot.0 = Some(Instant::now() + FOOT);
+        let Some(kept) = taskbar::kept_below(self.screen) else { return };
+        // A dock at a side takes nothing of the foot.
+        let ours = if held.asked.width() == self.screen.width() { held.asked.height() } else { 0 };
+        let bar = a.height();
+        if kept - ours <= 1 {
+            if self.foot.1 > 0 {
+                log::write(&format!("dock: the screen's foot is free again after {} tries", self.foot.1));
+            }
+            self.foot.1 = 0;
+            return;
+        }
+        if self.foot.1 == 0 {
+            log::write(&format!("dock: {kept} pixels kept free at the foot, {ours} of them its own, Windows' bar is {bar} high"));
+        }
+        match taskbar::mend(kept, ours, bar, self.foot.1) {
+            Mend::Nothing => {}
+            Mend::Ask => self.check_position(),
+            Mend::Free => a.free(),
+        }
+        self.foot.1 = self.foot.1.saturating_add(1);
+    }
+
     /// Explorer started anew: its taskbar shows again.
     pub fn explorer_again(&mut self) {
         self.thumbs.clear();
@@ -342,6 +384,7 @@ impl DockPart {
             h.stay_first();
         }
         self.held = None;
+        self.foot = (None, 0);
         self.drawn = None;
     }
 
@@ -697,6 +740,7 @@ impl DockPart {
         let on = cfg.dock.enabled;
         let theme = &themes[usize::from(self.seen.bright)];
         let screen = display.rect;
+        self.screen = screen;
         let edge = cfg.dock.edge;
         // The strip at the foot of the screen: kept while the dock is on,
         // a fullscreen window or not, so that windows don't jump.
