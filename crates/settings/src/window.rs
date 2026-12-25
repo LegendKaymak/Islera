@@ -17,6 +17,7 @@ use hdx_island::{Island, Model, eager};
 use hdx_renderer::{Icon, Paint, Scene, TextStyle};
 
 use crate::pages::{Command, Kind, Page, Row, Show};
+use crate::voyage::Sea;
 use crate::welcome::{self, Step};
 
 /// The size of the window's inside, in units.
@@ -110,6 +111,8 @@ pub struct Settings {
     dt: f32,
     /// Things may move.
     alive: bool,
+    /// The sea of the first start.
+    sea: Sea,
 }
 
 impl Default for Settings {
@@ -129,6 +132,7 @@ impl Default for Settings {
             play: None,
             dt: 0.0,
             alive: false,
+            sea: Sea::default(),
         }
     }
 }
@@ -156,6 +160,7 @@ impl Settings {
 
     pub fn start_welcome(&mut self) {
         self.welcome = Some(Step::Sail);
+        self.sea = Sea::default();
         self.focus = None;
         self.scroll = 0.0;
     }
@@ -175,6 +180,10 @@ impl Settings {
     pub fn step(&mut self, dt: f32, cfg: &Config, moving: bool) -> bool {
         self.alive = moving && cfg.motion.enabled;
         self.dt = if self.alive { dt } else { 0.0 };
+        if let Some(step) = self.welcome.filter(|_| self.alive) {
+            // A picture that took long isn't made up for: nothing is missed.
+            self.sea.step(step, dt.min(0.05));
+        }
         self.ease.step(dt, Feel::new(cfg.motion.speed * 1.25, 0.0), moving && cfg.motion.enabled)
     }
 
@@ -414,6 +423,7 @@ impl Settings {
             down: self.down,
             held: self.held.is_some(),
             group: None,
+            sea: self.welcome.map_or(self.sea, |s| if self.alive { self.sea } else { Sea::still(s) }),
         };
         if let Some(step) = self.welcome {
             d.welcome(step);
@@ -493,6 +503,7 @@ pub(crate) struct Draw<'a> {
     pub down: Option<(f32, f32)>,
     pub held: bool,
     pub played: Option<Scene>,
+    pub sea: Sea,
     /// Rows that share one card: where its first command went, and its left
     /// edge, top and width.
     pub group: Option<(usize, f32, f32, f32)>,
@@ -1175,6 +1186,7 @@ mod tests {
                 down: None,
                 held: false,
                 played: None,
+                sea: Sea::default(),
                 group: None,
             };
             for row in Page::ALL.into_iter().flat_map(Page::rows) {

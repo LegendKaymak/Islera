@@ -2,9 +2,10 @@
 
 ## 2.9.0
 
-- Setup is a short voyage now: one sets sail on a sea at night, the sky turns
-  lighter from stop to stop while a small boat with a sail in the chosen colour
-  moves along the horizon, and one arrives at an island at sunrise, with what
+- Setup is a short voyage now. Stars come out, a small boat sails in and a light
+  goes on far out at sea; "Set sail" and it is off. From stop to stop the boat
+  moves along the horizon, its sail in the chosen colour, and the sky turns
+  lighter. At the end the sun rises over the island one has come to, with what
   was chosen on the way. Enter alone leads through it.
 - Nothing of it moves when animations are off.
 

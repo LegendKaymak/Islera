@@ -92,18 +92,23 @@ pub fn night(t: &Theme) -> Theme {
 
 const PAD: f32 = 44.0;
 const FROM: f32 = 154.0;
+/// The words over the open sea: left, top, width.
+const AT_SEA: (f32, f32, f32) = (PAD + 10.0, 112.0, 520.0);
 
 impl Draw<'_> {
     pub fn welcome(&mut self, step: Step) {
         let t = self.t;
         let (w, h) = WINDOW;
         let all = RectF::new(0.0, 0.0, w, h);
-        self.voyage(step);
+        self.voyage();
 
         self.mark(RectF::new(PAD, 31.0, 40.0, 18.0));
         self.s.text(self.tr.get("wel.title"), RectF::new(PAD + 52.0, 26.0, 220.0, 28.0), TextStyle::new(14.0, 600), t.ink);
         if step.at_sea() {
             return self.at_sea(step);
+        }
+        if let Some((left, gone)) = self.sea.left() {
+            self.words_leave(left, gone);
         }
         // Where one is, by name: done ones carry a tick, the next ones wait.
         let names: Vec<(Step, &str, f32)> = Step::STOPS.into_iter().map(|s| (s, self.tr.get(s.short()), 0.0)).collect();
@@ -192,51 +197,75 @@ impl Draw<'_> {
         self.hit(b, step.away(1).map_or(Act::Run(Command::Done), Act::Step));
     }
 
-    /// Setting sail and arriving: a few large words that come one after the
-    /// other, and one button.
+    /// The words of the open sea as they go: up and out, quickly.
+    fn words_leave(&mut self, step: Step, gone: f32) {
+        let (title, note) = step.words();
+        self.s.push(RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1), 0.0, 1.0 - gone);
+        let mut y = AT_SEA.1 - 26.0 * gone * gone;
+        for words in self.tr.get(title).split('\n') {
+            self.s.text(words, RectF::new(AT_SEA.0, y, AT_SEA.2, 60.0), TextStyle::new(50.0, 750), self.t.ink);
+            y += 60.0;
+        }
+        self.s.text(self.tr.get(note), RectF::new(AT_SEA.0 + 2.0, y + 14.0, 440.0, 58.0), TextStyle::new(16.0, 450).wrapped(), self.t.ink.fade(0.82));
+        self.s.pop();
+    }
+
+    /// Setting sail and arriving: a few large words that rise one line after
+    /// the other out of the sea's quiet, and one button.
     fn at_sea(&mut self, step: Step) {
         let t = self.t;
-        let comes = self.ease.from(key(("welcome", step as usize)), 0.0, 1.0).clamp(0.0, 1.0);
         self.ease.to(key("welcome"), step as usize as f32);
         let (title, note) = step.words();
-        let (x, wide) = (PAD + 10.0, 520.0);
-        let mut turn = 0.0;
-        let mut y = 112.0;
-        // Each line a little after the one before it, from a little below.
-        let mut line = |me: &mut Self, h: f32, draw: &mut dyn FnMut(&mut Self, RectF)| {
-            let k = (comes * 1.75 - turn).clamp(0.0, 1.0);
-            turn += 0.15;
+        let (x, mut y, wide) = AT_SEA;
+        // The very first ones wait for the stars, the last ones for the sun.
+        let begins = match step {
+            Step::Arrive => 1.1,
+            _ if self.sea.begun - self.sea.here < 0.01 => 0.9,
+            _ => 0.25,
+        };
+        let here = self.sea.here;
+        let mut nth = 0.0;
+        let mut line = |me: &mut Self, h: f32, title: bool, draw: &mut dyn FnMut(&mut Self, RectF)| {
+            let k = ((here - begins - nth * 0.17) / 0.95).clamp(0.0, 1.0);
+            let k = 1.0 - (1.0 - k).powi(4);
+            nth += if title { 1.0 } else { 1.5 };
             let r = RectF::new(x, y, wide, h);
-            me.s.push(RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1), 0.0, k);
+            // Large words come up from behind an edge, small ones just rise.
+            let cut = if title { RectF::new(x - 8.0, y - 4.0, wide + 60.0, h + 8.0) } else { RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1) };
+            me.s.push(cut, 0.0, (k * 1.4).min(1.0));
             let from = me.s.cmds.len();
             draw(me, r);
-            me.s.shift(from, 0.0, 22.0 * (1.0 - k));
+            me.s.shift(from, 0.0, if title { h * 0.95 } else { 20.0 } * (1.0 - k));
             me.s.pop();
             y += h;
         };
         for words in self.tr.get(title).split('\n') {
-            line(self, 60.0, &mut |me, r| me.s.text(words, r, TextStyle::new(50.0, 750), t.ink));
+            line(self, 60.0, true, &mut |me, r| me.s.text(words, r, TextStyle::new(50.0, 750), t.ink));
         }
-        line(self, 74.0, &mut |me, r| me.s.text(me.tr.get(note), RectF::new(r.x + 2.0, r.y + 14.0, 440.0, 58.0), TextStyle::new(16.0, 450).wrapped(), t.ink.fade(0.82)));
+        line(self, 74.0, false, &mut |me, r| me.s.text(me.tr.get(note), RectF::new(r.x + 2.0, r.y + 14.0, 440.0, 58.0), TextStyle::new(16.0, 450).wrapped(), t.ink.fade(0.82)));
         if step == Step::Arrive {
-            // What one has chosen on the way.
-            line(self, 44.0, &mut |me, r| {
+            // What one has chosen on the way, one after the other.
+            line(self, 44.0, false, &mut |me, r| {
                 let mut cx = r.x;
                 let c = me.cfg;
                 let pace = Pace::of(c).map(Pace::key);
                 let dock = if c.dock.enabled { "wel.dock.yes" } else { "wel.dock.no" };
-                for word in [Some(c.island.style.key()), Some(c.appearance.theme.key()), pace, Some(dock)].into_iter().flatten() {
+                for (i, word) in [Some(c.island.style.key()), Some(c.appearance.theme.key()), pace, Some(dock)].into_iter().flatten().enumerate() {
+                    let k = ((here - begins - 0.75 - 0.12 * i as f32) / 0.5).clamp(0.0, 1.0);
+                    let k = 1.0 - (1.0 - k).powi(3);
                     let word = me.tr.get(word);
                     let b = RectF::new(cx, r.y + 6.0, words_width(word) + 26.0, 28.0);
-                    me.s.fill(b, 14.0, Rgba::BLACK.alpha(0.24));
-                    me.s.text(word, b, TextStyle::new(12.5, 600).center(), t.ink);
+                    let from = me.s.cmds.len();
+                    me.s.fill(b, 14.0, Rgba::BLACK.alpha(0.24 * k));
+                    me.s.text(word, b, TextStyle::new(12.5, 600).center(), t.ink.fade(k));
+                    me.s.zoom(from, 0.8 + 0.2 * k, b.cx(), b.cy());
                     cx = b.right() + 8.0;
                 }
             });
         }
         let label = self.tr.get(if step == Step::Arrive { "wel.arrive.go" } else { "wel.sail.go" });
         let bw = words_width(label) * 1.08 + 68.0;
-        line(self, 70.0, &mut |me, r| {
+        line(self, 70.0, false, &mut |me, r| {
             let b = RectF::new(r.x, r.y + 16.0, bw, 46.0);
             if let Some(to) = step.away(-1) {
                 let back = me.tr.get("wel.back");
