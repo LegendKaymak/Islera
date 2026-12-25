@@ -99,6 +99,9 @@ $middle = [int]($s.Width / 2)
 [Desk]::Click($middle - 194, $s.Height - 29, $false); Start-Sleep 2; Picture '4-start'
 [Desk]::Keys($esc); Start-Sleep 1
 # The panels over the clock and the signs beside it, with something told.
+# Only on this machine: somebody would allow it in Windows' settings.
+$may = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener'
+foreach ($k in $may, "$may\NonPackaged", $may.Replace('HKCU:', 'HKLM:')) { New-Item $k -Force -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty $k Value Allow -ErrorAction SilentlyContinue }
 Start-Process powershell -Wait -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', @'
 $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
 $null = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
