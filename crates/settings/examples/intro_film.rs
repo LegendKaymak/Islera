@@ -1,6 +1,6 @@
-//! The first start from its first picture to its last, without Windows: raw
+//! What comes before the first start's steps, without Windows: raw
 //! RGB pictures, thirty a second, to standard output. For example into
-//! `ffmpeg -f rawvideo -pix_fmt rgb24 -s 1410x990 -r 30 -i - voyage.mp4`.
+//! `ffmpeg -f rawvideo -pix_fmt rgb24 -s 1410x990 -r 30 -i - intro.mp4`.
 //! With three numbers (from, to, every) only those pictures.
 
 use std::io::Write;
@@ -9,7 +9,7 @@ use std::path::Path;
 use hdx_core::calendar::{Date, Moment};
 use hdx_core::config::Config;
 use hdx_core::i18n::{Lang, Tr};
-use hdx_core::theme::{Found, ThemeId};
+use hdx_core::theme::Found;
 use hdx_island::Model;
 use hdx_renderer::Images;
 use hdx_renderer::preview::{Fonts, draw};
@@ -17,8 +17,8 @@ use hdx_settings::{Key, Settings, WINDOW};
 use tiny_skia::Pixmap;
 
 const SCALE: f32 = 1.5;
-/// Seconds at each step.
-const STAY: [f32; 8] = [6.4, 2.6, 3.4, 1.9, 2.4, 2.2, 1.9, 8.2];
+/// Seconds before Enter, and after it.
+const STAY: [f32; 2] = [10.5, 3.0];
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -33,12 +33,9 @@ fn main() {
     let mut out = std::io::stdout().lock();
     let mut m = Pixmap::new((WINDOW.0 * SCALE) as u32, (WINDOW.1 * SCALE) as u32).unwrap();
     let mut n = 0;
-    for (i, stay) in STAY.into_iter().enumerate() {
+    for stay in STAY {
         let frames = (stay * 30.0) as usize;
-        for f in 0..frames {
-            if i == 2 && f == 45 {
-                c.appearance.theme = ThemeId::Sunset;
-            }
+        for _ in 0..frames {
             s.step(1.0 / 30.0, &c, true);
             model.now += 1000 / 30;
             let t = s.theme(&c, &found);

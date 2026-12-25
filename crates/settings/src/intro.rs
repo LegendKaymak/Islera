@@ -1,20 +1,18 @@
-//! What the first start sails through: a night at sea that turns into morning
-//! while one goes from step to step, a small boat whose sail has the chosen
-//! accent, and the island it comes to. Drawn with a few shapes, no pictures.
+//! What is seen once before the first start's steps: a small boat sails out of
+//! the night to an island where the sun rises, while a few large words say that
+//! something new begins. Drawn with shapes, no pictures; the steps themselves
+//! come after it, unchanged.
 
 use std::f32::consts::TAU;
 
 use hdx_core::{RectF, Rgba};
 use hdx_renderer::path::{Seg, wave};
-use hdx_renderer::{Paint, Path};
+use hdx_renderer::{Paint, Path, TextStyle};
 
-use crate::welcome::Step;
-use crate::window::{Draw, WINDOW};
+use crate::window::{Act, Draw, WINDOW, words_width};
 
-/// Where the water begins while the sea is all there is to see.
-const OPEN_SEA: f32 = 470.0;
-/// How much of the window's foot is water during the steps.
-const FOOT: f32 = 84.0;
+/// Where the water begins.
+const SEA: f32 = 470.0;
 const STARS: u32 = 90;
 
 fn mix(a: f32, b: f32, k: f32) -> f32 {
@@ -48,7 +46,7 @@ fn water(y: f32, height: f32, length: f32, phase: f32) -> Path {
 }
 
 /// A piece of a path, so wide and so high, moved to (`x`, `y`). A width below
-/// nothing turns it round.
+/// nothing mirrors it.
 fn scaled(s: Seg, x: f32, y: f32, wide: f32, high: f32) -> Seg {
     let at = |p: (f32, f32)| (x + p.0 * wide, y + p.1 * high);
     match s {
@@ -64,104 +62,137 @@ fn settle(k: f32) -> f32 {
     1.0 - (1.0 - k.clamp(0.0, 1.0)).powi(4)
 }
 
-/// Where the boat lies at a step while the sea is the window's foot, and while
-/// it is all there is.
-fn mooring(step: Step) -> f32 {
-    match step {
-        Step::Sail => 470.0,
-        // By the landing stage.
-        Step::Arrive => 398.0,
-        _ => 74.0 + 726.0 * (step as usize as f32 - 1.0) / (Step::ALL.len() as f32 - 3.0),
-    }
-}
+/// When things happen, in seconds: the first words come and go, the last ones
+/// come, and the button under them.
+const FIRST: (f32, f32) = (0.8, 3.7);
+const LAST: f32 = 4.2;
+const BUTTON: f32 = 5.2;
+/// How long it takes to give way to the steps.
+const LEAVES: f32 = 0.55;
 
-/// How far the voyage has come. It has a pace of its own: the sun doesn't rise
-/// as fast as a button answers.
+/// How far it has come.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Sea {
-    at: Option<Step>,
-    from: Option<Step>,
-    /// Seconds since the window opened, and since the step was changed.
-    pub begun: f32,
-    pub here: f32,
-    /// From night, 0, to morning, 1; and how open the sea is. Both with where
-    /// they were when the step was changed.
-    day: (f32, f32),
-    open: (f32, f32),
-    /// Where the boat is and how fast it goes.
-    boat: f32,
-    speed: f32,
-    /// It sails out of sight before it comes in again on the left.
-    leaves: bool,
-    /// 1 when its bow points to the right, -1 to the left.
-    bow: f32,
+pub struct Intro {
+    begun: f32,
+    /// Seconds since somebody wanted to go on.
+    gone: Option<f32>,
 }
 
-impl Sea {
-    fn goal(step: Step) -> (f32, f32) {
-        (step as usize as f32 / (Step::ALL.len() as f32 - 1.0), f32::from(step.at_sea()))
+impl Intro {
+    /// For those who want no motion: its last picture.
+    pub fn still() -> Self {
+        Self { begun: 60.0, gone: None }
     }
 
-    /// For those who want no motion: there already.
-    pub fn still(step: Step) -> Self {
-        let (day, open) = Self::goal(step);
-        Self { at: Some(step), from: None, begun: 99.0, here: 99.0, day: (day, day), open: (open, open), boat: mooring(step), speed: 0.0, leaves: false, bow: 1.0 }
+    pub fn leaves(&self) -> bool {
+        self.gone.is_some()
     }
 
-    /// The step before this one, while its words are still going.
-    pub fn left(&self) -> Option<(Step, f32)> {
-        self.from.filter(|s| s.at_sea() && self.here < 0.28).map(|s| (s, self.here / 0.28))
+    pub fn leave(&mut self) {
+        self.gone.get_or_insert(0.0);
     }
 
-    pub fn step(&mut self, step: Step, dt: f32) {
-        if self.at.is_none() {
-            // The first picture of all: dark, the boat not in sight yet.
-            *self = Self { begun: 0.0, here: 0.0, boat: -110.0, ..Self::still(step) };
-        } else if self.at != Some(step) {
-            let forward = self.at.is_some_and(|s| (s as usize) < step as usize);
-            // Between the open sea and its small picture it doesn't slide
-            // backwards: it goes on to the right and comes in from the left.
-            self.leaves = forward && self.at.is_some_and(|s| s.at_sea()) != step.at_sea();
-            (self.from, self.at, self.here) = (self.at, Some(step), 0.0);
-            (self.day.1, self.open.1) = (self.day.0, self.open.0);
-        }
+    /// `dt` seconds on; false when it is over.
+    pub fn step(&mut self, dt: f32) -> bool {
         self.begun += dt;
-        self.here += dt;
-        let (day, open) = Self::goal(step);
-        self.day.0 = mix(self.day.1, day, smooth(0.0, if step == Step::Arrive { 3.8 } else { 1.8 }, self.here));
-        self.open.0 = mix(self.open.1, open, smooth(0.0, if step == Step::Arrive { 1.9 } else { 1.3 }, self.here));
-        // A spring without a swing: it gathers way and loses it again.
-        let (to, stiff) = if self.leaves { (WINDOW.0 + 420.0, 2.5) } else { (mooring(step), if self.here > 6.0 || !step.at_sea() { 2.6 } else { 1.35 }) };
-        let pull = stiff * stiff * (to - self.boat) - 2.0 * stiff * self.speed;
-        self.speed += pull * dt;
-        self.boat += self.speed * dt;
-        if self.boat > WINDOW.0 + 70.0 {
-            (self.boat, self.speed, self.leaves) = (-70.0, 60.0, false);
-        }
-        let bow = if self.speed < -14.0 { -1.0 } else { 1.0 };
-        self.bow += (bow - self.bow).clamp(-dt * 5.0, dt * 5.0);
+        self.gone = self.gone.map(|g| g + dt);
+        self.gone.is_none_or(|g| g < LEAVES)
+    }
+
+    /// From night, 0, to morning, 1.
+    fn day(&self) -> f32 {
+        smooth(2.7, 7.0, self.begun)
+    }
+
+    /// Where the boat is: quickly in, then on to the landing stage.
+    fn boat(&self) -> f32 {
+        let come = 1.0 - (1.0 - (self.begun / 3.6).min(1.0)).powi(3);
+        mix(-120.0, 290.0, come) + 108.0 * smooth(2.4, 7.4, self.begun)
     }
 }
 
 impl Draw<'_> {
-    /// The sky, the sea and what is on it, as far as one has come.
-    pub fn voyage(&mut self) {
+    /// The whole of it, over everything drawn before.
+    pub fn intro(&mut self, at: Intro) {
+        let left = smooth(0.0, LEAVES, at.gone.unwrap_or(0.0));
+        self.s.push(RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1), 0.0, 1.0 - left);
+        self.voyage(at);
+        // The words go first, so that they don't lie over those of the steps.
+        self.s.push(RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1), 0.0, 1.0 - smooth(0.0, 0.2, at.gone.unwrap_or(0.0)));
+        self.intro_words(at, left);
+        self.s.pop();
+        self.s.pop();
+    }
+
+    fn intro_words(&mut self, at: Intro, left: f32) {
+        let t = self.t;
+        let (x, top, wide) = (54.0, 112.0, 560.0);
+        // Large words rise from behind an edge, line after line, and leave over it.
+        let title = |me: &mut Self, words: &str, from: f32, to: f32| {
+            for (i, line) in words.split('\n').enumerate() {
+                let late = 0.17 * i as f32;
+                let comes = settle((at.begun - from - late) / 0.95);
+                let goes = smooth(to + late * 0.6, to + late * 0.6 + 0.42, at.begun);
+                if comes <= 0.0 || goes >= 1.0 {
+                    continue;
+                }
+                let r = RectF::new(x, top + 60.0 * i as f32, wide, 60.0);
+                me.s.push(RectF::new(x - 8.0, r.y - 4.0, wide + 16.0, 68.0), 0.0, (comes * 1.4).min(1.0) * (1.0 - goes));
+                me.s.text(line, RectF { y: r.y + 57.0 * (1.0 - comes) - 57.0 * goes * goes, ..r }, TextStyle::new(50.0, 750), t.ink);
+                me.s.pop();
+            }
+        };
+        title(self, self.tr.get("intro.first"), FIRST.0, FIRST.1);
+        title(self, self.tr.get("intro.last"), LAST, f32::MAX);
+        let rises = |me: &mut Self, from: f32, draw: &mut dyn FnMut(&mut Self)| {
+            let k = settle((at.begun - from) / 0.9);
+            if k > 0.0 {
+                me.s.push(RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1), 0.0, k);
+                let first = me.s.cmds.len();
+                draw(me);
+                me.s.shift(first, 0.0, 20.0 * (1.0 - k) - 14.0 * left);
+                me.s.pop();
+            }
+        };
+        rises(self, LAST + 0.5, &mut |me| me.s.text(me.tr.get("intro.note"), RectF::new(x + 2.0, top + 134.0, 440.0, 58.0), TextStyle::new(16.0, 450).wrapped(), t.ink.fade(0.86)));
+        let label = self.tr.get("intro.go");
+        let b = RectF::new(x, top + 210.0, words_width(label) * 1.08 + 68.0, 46.0);
+        rises(self, BUTTON, &mut |me| {
+            let from = me.s.cmds.len();
+            let heat = me.heat("intro go", b);
+            me.s.fill(b, 23.0, t.accent.mix(t.ink, 0.25 * heat));
+            me.s.text(label, b, TextStyle::new(15.0, 700).center(), t.on_accent());
+            me.dent(from, b);
+        });
+        // Nobody has to wait for the button.
+        let skip = smooth(0.8, 1.6, at.begun) * (1.0 - smooth(BUTTON - 0.2, BUTTON + 0.3, at.begun));
+        let word = self.tr.get("intro.skip");
+        let c = RectF::new(WINDOW.0 - 44.0 - words_width(word) - 34.0, 22.0, words_width(word) + 34.0, 36.0);
+        if skip > 0.01 {
+            let heat = self.heat("intro skip", c);
+            self.s.fill(c, 18.0, t.ink.fade((0.1 + 0.1 * heat) * skip));
+            self.s.text(word, c, TextStyle::new(13.5, 600).center(), t.ink.fade(0.9 * skip));
+        }
+        if !at.leaves() {
+            self.hit(if at.begun < BUTTON { c } else { b }, Act::Begin);
+        }
+    }
+
+    /// The sky, the sea and what is on it.
+    fn voyage(&mut self, at: Intro) {
         let (w, h) = WINDOW;
-        let sea = self.sea;
-        let (p, open) = (sea.day.0, sea.open.0);
-        // At the end the island is near, at the start far out.
-        let there = smooth(0.4, 0.6, p);
-        let sun = smooth(0.86, 1.0, p);
-        // A clock that stands still for those who want no motion.
-        let t = if self.cfg.motion.enabled { (self.model.now % 1_800_000) as f32 / 1000.0 } else { 2.0 };
-        let y = mix(h - FOOT, OPEN_SEA, open);
+        let p = at.day();
+        // The island comes nearer, and the sun rises behind it.
+        let there = smooth(0.05, 0.9, p);
+        let sun = smooth(0.8, 1.0, p);
+        let (t, y) = (at.begun + 100.0, SEA);
 
         // The sky, in two stretches so that words stay easy to read above.
         let (top, middle, low) = (hour(p, 0x070A18, 0x111B3D, 0x274680), hour(p, 0x0E1530, 0x2B3263, 0x70699F), hour(p, 0x1A2549, 0x5B4F80, 0xF5AE84));
         let bend = y * 0.6;
         self.s.fill(RectF::new(0.0, 0.0, w, bend + 1.0), 0.0, Paint::Linear { from: (0.0, 0.0), to: (0.0, bend), a: top, b: middle });
         self.s.fill(RectF::new(0.0, bend, w, y - bend + 20.0), 0.0, Paint::Linear { from: (0.0, bend), to: (0.0, y), a: middle, b: low });
-        let night = (1.0 - p * 1.25).max(0.0) * mix(0.25, 1.0, open);
+        let night = (1.0 - p * 1.25).max(0.0);
         if night > 0.01 {
             for i in 0..STARS {
                 // They pass slowly overhead as one goes.
@@ -175,12 +206,12 @@ impl Draw<'_> {
                     x,
                     sy,
                     0.6 + 0.9 * size * size,
-                    Rgba::WHITE.alpha((0.25 + 0.65 * size) * twinkle * night * smooth(0.0, 0.9, sea.begun - 0.2 - 1.7 * scattered(i + 500))),
+                    Rgba::WHITE.alpha((0.25 + 0.65 * size) * twinkle * night * smooth(0.0, 0.9, at.begun - 0.2 - 1.7 * scattered(i + 500))),
                 );
             }
             // Now and then one falls.
-            let fall = (sea.begun + 5.5) % 9.0;
-            if fall < 0.9 && sea.begun < 90.0 && open > 0.9 && self.cfg.motion.enabled {
+            let fall = (at.begun + 5.5) % 9.0;
+            if fall < 0.9 && at.begun < 50.0 {
                 let k = fall / 0.9;
                 let (x, sy) = (560.0 + 230.0 * k, 60.0 + 92.0 * k);
                 let tail = 70.0 * (k * (1.0 - k) * 4.0);
@@ -189,9 +220,9 @@ impl Draw<'_> {
             }
         }
         // The moon, until morning.
-        let moon = (1.0 - p * 2.4).max(0.0) * open * smooth(0.5, 2.2, sea.begun);
+        let moon = (1.0 - p * 2.4).max(0.0) * smooth(0.5, 2.2, at.begun);
         if moon > 0.01 {
-            let (mx, my) = (742.0, 150.0 + 260.0 * p + 16.0 * (1.0 - settle(sea.begun / 3.0)));
+            let (mx, my) = (742.0, 150.0 + 260.0 * p + 16.0 * (1.0 - settle(at.begun / 3.0)));
             for (r, much) in [(230.0, 0.12), (110.0, 0.2)] {
                 self.s.circle(mx, my, r, Paint::Glow { at: (mx, my), r, color: Rgba::rgb(0xA9BCFF).alpha(much * moon) });
             }
@@ -209,46 +240,37 @@ impl Draw<'_> {
             // Thin clouds that take its colour.
             for (cx, cy, long, pace) in [(690.0, 206.0, 150.0, 2.6), (868.0, 148.0, 118.0, 1.7), (628.0, 262.0, 92.0, 3.3)] {
                 let cx = cx + 26.0 * (1.0 - sun) + 12.0 * (t * pace * 0.04).sin();
-                let color = Rgba::rgb(0xFFE3D2).alpha(0.26 * sun * open);
+                let color = Rgba::rgb(0xFFE3D2).alpha(0.26 * sun);
                 self.s.fill(RectF::new(cx - long / 2.0, cy, long, 9.0), 4.5, color);
                 self.s.fill(RectF::new(cx - long * 0.24, cy - 6.5, long * 0.52, 9.0), 4.5, color);
                 self.s.fill(RectF::new(cx - long * 0.05, cy + 6.0, long * 0.7, 6.0), 3.0, color);
             }
         }
-        // During the steps the sky steps back behind what is to be chosen.
-        if open < 1.0 {
-            self.s.fill(RectF::new(0.0, 0.0, w, h), 0.0, self.t.tint.alpha(0.7 * (1.0 - open)));
-            let glow = 0.42 * p * (1.0 - open);
-            self.s.fill(RectF::new(0.0, y - 90.0, w, 92.0), 0.0, Paint::Linear { from: (0.0, y - 90.0), to: (0.0, y), a: low.alpha(0.0), b: low.alpha(glow) });
-        }
-
         // The island: a light far out at first, then hills.
-        let size = mix(mix(0.07, 0.15, p), mix(0.19, 1.0, there), open);
-        let x = mix(mix(880.0, 872.0, p), mix(800.0, 700.0, there), open);
-        self.island_at_sea(x, y + 3.0 * size, size, p, t, smooth(1.9, 3.0, sea.begun));
+        let size = mix(0.24, 1.0, there);
+        let x = mix(800.0, 700.0, there);
+        self.island_at_sea(x, y + 3.0 * size, size, p, t, smooth(1.9, 3.0, at.begun));
 
         // The sea, three swells deep.
-        let dim = mix(0.5, 1.0, open);
-        let deep = |k: f32| hour(p, 0x101A38, 0x2A2F5C, 0x9A6C80).mix(hour(p, 0x060917, 0x0E1431, 0x1D2F5E), k).mix(self.t.tint, 1.0 - dim);
+        let deep = |k: f32| hour(p, 0x101A38, 0x2A2F5C, 0x9A6C80).mix(hour(p, 0x060917, 0x0E1431, 0x1D2F5E), k);
         let depth = h - y;
         for (at, height, length, pace, color) in [(0.0, 1.2, 180.0, 0.05, deep(0.0)), (0.16, 2.2, 260.0, -0.035, deep(0.38)), (0.42, 3.4, 340.0, 0.028, deep(0.72))] {
             let top = y + depth * at;
-            self.s.area(water(top, height * mix(0.6, 1.0, open), length, t * pace), color);
+            self.s.area(water(top, height, length, t * pace), color);
         }
-        if size > 0.21 {
-            self.mirrored(x, y, size, p, t);
-        }
+        self.mirrored(x, y, size, p, t);
         if moon > 0.01 {
             self.glints(742.0, y, depth, 0.8 * moon, Rgba::rgb(0xC4D0FF), t);
         }
-        self.glints(sun_x, y, depth, sun * open, Rgba::rgb(0xFFDDA8), t);
+        self.glints(sun_x, y, depth, sun, Rgba::rgb(0xFFDDA8), t);
 
         // The boat, on its way along the horizon.
-        let k = mix(0.44, mix(1.55, 1.0, there), open);
-        let by = y + mix(2.0, mix(26.0, 13.0, there), open);
-        self.boat(sea.boat, by, k, p, t);
+        let k = mix(1.55, 1.0, there);
+        let before = Intro { begun: at.begun - 0.02, ..at };
+        let speed = (at.boat() - before.boat()) / 0.02 + 60.0 * smooth(0.0, 0.15, p) * (1.0 - smooth(0.7, 1.0, p));
+        self.boat((at.boat(), y + mix(26.0, 13.0, there)), k, p, t, speed);
         // Out of the dark, once.
-        let dark = 1.0 - smooth(0.0, 1.5, sea.begun);
+        let dark = 1.0 - smooth(0.0, 1.5, at.begun);
         if dark > 0.0 {
             self.s.fill(RectF::new(0.0, 0.0, w, h), 0.0, Rgba::rgb(0x05060E).alpha(dark));
         }
@@ -262,7 +284,7 @@ impl Draw<'_> {
                 let flap = 3.0 + 2.6 * (t * 4.2 + i as f32 * 1.7).sin();
                 let wings =
                     Path(vec![Seg::Move((-11.0, -flap)), Seg::Cubic((-7.0, -flap - 2.5), (-3.0, -2.0), (0.0, 0.0)), Seg::Cubic((3.0, -2.0), (7.0, -flap - 2.5), (11.0, -flap))]);
-                self.s.path(wings.placed(g, gx, gy), 1.6 * g, Rgba::WHITE.alpha(0.75 * smooth(0.4, 1.0, sun) * open));
+                self.s.path(wings.placed(g, gx, gy), 1.6 * g, Rgba::WHITE.alpha(0.75 * smooth(0.4, 1.0, sun)));
             }
         }
     }
@@ -282,13 +304,12 @@ impl Draw<'_> {
     }
 
     /// Mountains, a village, palms on the beach, a landing stage and a
-    /// lighthouse on its rock; `k` 1 is 480 wide. Far out only its outline.
+    /// lighthouse on its rock; `k` 1 is 480 wide.
     #[allow(clippy::too_many_arguments)]
     fn island_at_sea(&mut self, x: f32, y: f32, k: f32, p: f32, t: f32, lamp: f32) {
         let part = |s: &str| Path::parse(s).placed(k, x, y);
         // A paint that changes from `a` at the height `from` to `b` at `to`.
         let fall = |from: f32, to: f32, a: Rgba, b: Rgba| Paint::Linear { from: (x, y + from * k), to: (x, y + to * k), a, b };
-        let near = k > 0.21;
         // The lamp goes round; far away it is a star that comes and goes.
         let turn = 0.5 + 0.5 * (t * 1.3).sin();
         let dark = 1.0 - smooth(0.75, 1.0, p);
@@ -321,23 +342,19 @@ impl Draw<'_> {
             part("M -20 -111 C -6 -107 4 -84 22 -72 C 40 -60 52 -62 70 -44 C 92 -24 120 -10 150 6 L 16 6 C 6 -16 20 -34 6 -52 C -4 -66 0 -82 -20 -111 Z"),
             fall(-111.0, 0.0, hour(p, 0x111A34, 0x31366A, 0x5F5C93), hour(p, 0x0E152B, 0x23284F, 0x4C5287)),
         );
-        if near {
-            // Snow on the summit.
-            self.s.area(part("M -43 -106 C -36 -112 -28 -113.4 -20 -111 C -12 -109 -6 -100 0 -92 C -5 -95 -8 -92 -12 -96 C -16 -90 -20 -98 -25 -93 C -30 -97 -34 -92 -39 -97 C -44 -92 -50 -95 -56 -91 C -51 -97 -48 -102 -43 -106 Z"), hour(p, 0x6C7AA6, 0x9FA3CC, 0xFFEFE6));
-        }
+        // Snow on the summit.
+        self.s.area(part("M -43 -106 C -36 -112 -28 -113.4 -20 -111 C -12 -109 -6 -100 0 -92 C -5 -95 -8 -92 -12 -96 C -16 -90 -20 -98 -25 -93 C -30 -97 -34 -92 -39 -97 C -44 -92 -50 -95 -56 -91 C -51 -97 -48 -102 -43 -106 Z"), hour(p, 0x6C7AA6, 0x9FA3CC, 0xFFEFE6));
 
         // The rock the lighthouse stands on.
         self.s.area(
             part("M 112 6 C 114 -12 119 -30 133 -37 C 144 -42 160 -43 169 -38 C 183 -31 190 -12 206 6 Z"),
             fall(-42.0, 4.0, hour(p, 0x1D2745, 0x4A4C7C, 0x93809B), hour(p, 0x0E152B, 0x23284F, 0x4B4A78)),
         );
-        if near {
-            self.s.area(
-                part("M 151 -41 C 160 -43 164 -41 169 -38 C 183 -31 190 -12 206 6 L 166 6 C 160 -8 168 -18 160 -26 C 156 -32 158 -36 151 -41 Z"),
-                hour(p, 0x0D1429, 0x23284F, 0x5B567F).alpha(0.75),
-            );
-            self.s.path(part("M 126 -26 C 133 -22 136 -14 134 -5"), 1.2 * k, hour(p, 0x0D1429, 0x23284F, 0x5B567F).alpha(0.6));
-        }
+        self.s.area(
+            part("M 151 -41 C 160 -43 164 -41 169 -38 C 183 -31 190 -12 206 6 L 166 6 C 160 -8 168 -18 160 -26 C 156 -32 158 -36 151 -41 Z"),
+            hour(p, 0x0D1429, 0x23284F, 0x5B567F).alpha(0.75),
+        );
+        self.s.path(part("M 126 -26 C 133 -22 136 -14 134 -5"), 1.2 * k, hour(p, 0x0D1429, 0x23284F, 0x5B567F).alpha(0.6));
         self.lighthouse(x, y, k, p, turn);
 
         // Green hills down to the beach.
@@ -345,50 +362,44 @@ impl Draw<'_> {
             part("M -196 6 C -166 -18 -134 -44 -100 -48 C -62 -52 -32 -30 10 -33 C 46 -36 74 -46 100 -40 C 124 -34 134 -14 140 6 Z"),
             fall(-50.0, 0.0, hour(p, 0x111B33, 0x2A3A5E, 0x5E9A86), hour(p, 0x0B1226, 0x1C2648, 0x2F6A6C)),
         );
-        if near {
-            // Woods along the ridge, each tree with a side in the light.
-            for (tx, ty, r) in [
-                (-136.0, -36.0, 6.0),
-                (-126.0, -42.0, 8.0),
-                (-113.0, -47.0, 9.5),
-                (-99.0, -50.0, 8.0),
-                (-87.0, -50.0, 9.0),
-                (-74.0, -47.0, 7.0),
-                (-64.0, -43.0, 6.0),
-                (52.0, -39.0, 6.0),
-                (62.0, -43.0, 8.0),
-                (74.0, -46.0, 9.0),
-                (87.0, -45.0, 7.5),
-                (98.0, -41.0, 6.0),
-            ] {
-                let (cx, cy) = (x + tx * k, y + ty * k);
-                self.s.circle(cx, cy, r * k, hour(p, 0x0A1124, 0x1B2747, 0x2A625F));
-                self.s.circle(cx - r * 0.24 * k, cy - r * 0.26 * k, r * 0.62 * k, hour(p, 0x101A33, 0x27365A, 0x4B8B7A));
-            }
+        // Woods along the ridge, each tree with a side in the light.
+        for (tx, ty, r) in [
+            (-136.0, -36.0, 6.0),
+            (-126.0, -42.0, 8.0),
+            (-113.0, -47.0, 9.5),
+            (-99.0, -50.0, 8.0),
+            (-87.0, -50.0, 9.0),
+            (-74.0, -47.0, 7.0),
+            (-64.0, -43.0, 6.0),
+            (52.0, -39.0, 6.0),
+            (62.0, -43.0, 8.0),
+            (74.0, -46.0, 9.0),
+            (87.0, -45.0, 7.5),
+            (98.0, -41.0, 6.0),
+        ] {
+            let (cx, cy) = (x + tx * k, y + ty * k);
+            self.s.circle(cx, cy, r * k, hour(p, 0x0A1124, 0x1B2747, 0x2A625F));
+            self.s.circle(cx - r * 0.24 * k, cy - r * 0.26 * k, r * 0.62 * k, hour(p, 0x101A33, 0x27365A, 0x4B8B7A));
         }
         self.s.area(
             part("M -226 6 C -186 -8 -146 -25 -102 -25 C -54 -25 -22 -14 28 -16 C 76 -18 112 -12 152 6 Z"),
             fall(-26.0, 4.0, hour(p, 0x152039, 0x33466A, 0x7FB08A), hour(p, 0x0D152A, 0x233253, 0x4A8A7A)),
         );
-        if near {
-            self.village(x, y, k, p);
-        }
+        self.village(x, y, k, p);
         // The beach, darker where the water reaches.
         self.s.area(
             part("M -244 6 C -216 -8 -160 -12.5 -84 -11.5 C 10 -10 84 -12 160 6 Z"),
             fall(-12.0, 4.0, hour(p, 0x2A3250, 0x7B6C84, 0xFFDDB2), hour(p, 0x1D2440, 0x55506F, 0xDDA98A)),
         );
-        if near {
-            self.landing(x, y, k, p);
-            for (px, h, lean) in [(-178.0, 43.0, -9.0), (-163.0, 32.0, 8.0), (-198.0, 27.0, -6.0), (101.0, 35.0, 7.0), (114.0, 25.0, -6.0)] {
-                self.palm(x + px * k, y - 6.5 * k, k, (h, lean + 0.9 * (t * 0.9 + px).sin()), p);
-            }
-            // Boulders at the foot of the rock.
-            for (bx, w, h) in [(176.0, 26.0, 9.0), (196.0, 20.0, 7.0), (122.0, 17.0, 6.5)] {
-                let stone = Path::parse("M -0.5 0.4 C -0.5 -0.5 -0.25 -1 0.05 -1 C 0.36 -1 0.5 -0.4 0.5 0.4 Z");
-                let stone = Path(stone.0.into_iter().map(|s| scaled(s, x + bx * k, y, w * k, h * k)).collect());
-                self.s.area(stone, fall(-h, 2.0, hour(p, 0x27304E, 0x54527F, 0xA28CA2), hour(p, 0x0F162C, 0x272B54, 0x514E7B)));
-            }
+        self.landing(x, y, k, p);
+        for (px, h, lean) in [(-178.0, 43.0, -9.0), (-163.0, 32.0, 8.0), (-198.0, 27.0, -6.0), (101.0, 35.0, 7.0), (114.0, 25.0, -6.0)] {
+            self.palm(x + px * k, y - 6.5 * k, k, (h, lean + 0.9 * (t * 0.9 + px).sin()), p);
+        }
+        // Boulders at the foot of the rock.
+        for (bx, w, h) in [(176.0, 26.0, 9.0), (196.0, 20.0, 7.0), (122.0, 17.0, 6.5)] {
+            let stone = Path::parse("M -0.5 0.4 C -0.5 -0.5 -0.25 -1 0.05 -1 C 0.36 -1 0.5 -0.4 0.5 0.4 Z");
+            let stone = Path(stone.0.into_iter().map(|s| scaled(s, x + bx * k, y, w * k, h * k)).collect());
+            self.s.area(stone, fall(-h, 2.0, hour(p, 0x27304E, 0x54527F, 0xA28CA2), hour(p, 0x0F162C, 0x272B54, 0x514E7B)));
         }
     }
 
@@ -402,10 +413,8 @@ impl Draw<'_> {
         for band in ["M 142.2 -55 L 143.05 -68 L 158.95 -68 L 159.8 -55 Z", "M 143.8 -80 L 144.4 -89 L 157.6 -89 L 158.2 -80 Z"] {
             self.s.area(part(band), across(roof, roof.mix(dim, 0.35)));
         }
-        if k > 0.21 {
-            self.s.fill(RectF::new(x + 148.6 * k, y - 45.0 * k, 5.0 * k, 9.0 * k), 2.4 * k, dim);
-            self.s.fill(RectF::new(x + 149.6 * k, y - 76.5 * k, 3.0 * k, 4.6 * k), 1.4 * k, hour(p, 0xFFCF80, 0xFFCF80, 0x6D6A98));
-        }
+        self.s.fill(RectF::new(x + 148.6 * k, y - 45.0 * k, 5.0 * k, 9.0 * k), 2.4 * k, dim);
+        self.s.fill(RectF::new(x + 149.6 * k, y - 76.5 * k, 3.0 * k, 4.6 * k), 1.4 * k, hour(p, 0xFFCF80, 0xFFCF80, 0x6D6A98));
         // The lantern, and the gallery with its rail round it.
         self.s.fill(RectF::new(x + 145.8 * k, y - 104.0 * k, 10.4 * k, 9.6 * k), 1.0 * k, Rgba::rgb(0xFFE2A8).mix(Rgba::WHITE, 0.5 * turn));
         self.s.fill(RectF::new(x + 150.4 * k, y - 104.0 * k, 1.2 * k, 9.6 * k), 0.0, dim);
@@ -506,17 +515,14 @@ impl Draw<'_> {
 
     /// A wooden sailing boat on the water at (`x`, `y`): main sail in the chosen
     /// colour, jib, cabin and a pennant.
-    fn boat(&mut self, x: f32, y: f32, k: f32, p: f32, t: f32) {
-        let Sea { speed, bow, .. } = self.sea;
-        // It lifts its bow as it gathers way, and turns round to go back.
+    fn boat(&mut self, (x, y): (f32, f32), k: f32, p: f32, t: f32, speed: f32) {
+        // It lifts its bow as it gathers way.
         let turn = 0.0075 * (t * 1.1).sin() - (speed / 420.0).clamp(-1.0, 1.0) * 0.013;
         let y = y + 1.3 * k * (t * 1.6).sin();
-        let wide = if bow.abs() < 0.12 { 0.12 } else { bow };
-        let part = |s: &str| Path(Path::parse(s).turned(turn * bow.signum(), 0.0, 0.0).0.into_iter().map(|s| scaled(s, x, y, wide * k, k)).collect());
+        let part = |s: &str| Path(Path::parse(s).turned(turn, 0.0, 0.0).0.into_iter().map(|s| scaled(s, x, y, k, k)).collect());
         let fall = |from: f32, to: f32, a: Rgba, b: Rgba| Paint::Linear { from: (x, y + from * k), to: (x, y + to * k), a, b };
-        let across = |from: f32, to: f32, a: Rgba, b: Rgba| Paint::Linear { from: (x + from * wide * k, y), to: (x + to * wide * k, y), a, b };
+        let across = |from: f32, to: f32, a: Rgba, b: Rgba| Paint::Linear { from: (x + from * k, y), to: (x + to * k, y), a, b };
         let way = (speed.abs() / 150.0).min(2.4);
-        let behind = if speed < 0.0 { 1.0 } else { -1.0 };
         let sail = self.t.accent;
         let cloth = Rgba::rgb(0xFFF8EC).mix(Rgba::rgb(0x8E98C0), 0.4 * (1.0 - p));
 
@@ -524,14 +530,14 @@ impl Draw<'_> {
         for i in 0..6_u32 {
             let d = i as f32 / 6.0;
             let long = (34.0 - 22.0 * d) * (0.86 + 0.14 * (t * 1.7 + i as f32 * 1.6).sin());
-            let at = x + (-3.0 * bow + 3.4 * (t * 1.2 + i as f32 * 2.1).sin()) * k;
+            let at = x + (-3.0 + 3.4 * (t * 1.2 + i as f32 * 2.1).sin()) * k;
             self.s.fill(RectF::new(at - long / 2.0 * k, y + (9.0 + 26.0 * d) * k, long * k, 2.3 * k), 1.1 * k, sail.mix(cloth, 0.35).alpha(0.26 * (1.0 - d)));
         }
         self.s.fill(RectF::new(x - 27.0 * k, y + 3.6 * k, 54.0 * k, 4.2 * k), 2.1 * k, Rgba::rgb(0x070A18).alpha(0.3));
         // The wake: longer the faster it goes.
         for (off, down, long, thick, much) in [(24.0, 2.6, 24.0, 1.3, 0.3), (19.0, 5.6, 16.0, 1.1, 0.22), (30.0, 8.6, 12.0, 0.9, 0.15)] {
             let long = long * (0.75 + 1.15 * way) * (0.94 + 0.06 * (t * 5.0 + down).sin());
-            let (a, b) = (x + behind * off * k, x + behind * (off + long) * k);
+            let (a, b) = (x - off * k, x - (off + long) * k);
             let color = Rgba::WHITE.alpha(much * (0.75 + 0.5 * way).min(1.6));
             self.s.path(Path::line(&[(a, y + down * k), (b, y + down * k)]), thick * k, Paint::Linear { from: (a, y), to: (b, y), a: color, b: color.alpha(0.0) });
         }
@@ -561,14 +567,14 @@ impl Draw<'_> {
         // The pennant at the masthead.
         let (f, g) = (1.7 * (t * 4.6).sin(), 1.7 * (t * 4.6 - 1.3).sin());
         self.s.area(part(&format!("M 1 -63.6 C -4 {} -8 {} -14.5 {} C -8 {} -4 {} 1 -58.6 Z", -65.0 + f, -61.6 - f, -61.6 + g, -59.4 - f, -60.6 + f)), sail);
-        self.s.circle(x + 1.0 * wide * k + 60.0 * k * (turn * bow.signum() * TAU).sin(), y - 63.8 * k, 1.1 * k, wood);
+        self.s.circle(x + 1.0 * k + 60.0 * k * (turn * TAU).sin(), y - 63.8 * k, 1.1 * k, wood);
 
         // The cabin, with its light on until morning.
         self.s.area(part("M -14.6 -6 L -13 -13.4 L 3.4 -13.4 L 6.4 -6 Z"), fall(-14.0, -6.0, hour(p, 0xA9AFC8, 0xD8CFDB, 0xFFF6EA), hour(p, 0x737CA0, 0xA99DB8, 0xE6CDBE)));
         self.s.path(part("M -14.4 -13.6 L 4.6 -13.6"), 1.5 * k, hour(p, 0x5C3A35, 0x7D4C42, 0xA8614A));
         for px in [-9.6, -4.2, 1.2] {
-            let hole = Path::default().circle(px, -9.8, 1.45).turned(turn * bow.signum(), 0.0, 0.0);
-            self.s.area(Path(hole.0.into_iter().map(|s| scaled(s, x, y, wide * k, k)).collect()), hour(p, 0xFFCE7A, 0xFFD48C, 0x55618E));
+            let hole = Path::default().circle(px, -9.8, 1.45).turned(turn, 0.0, 0.0);
+            self.s.area(Path(hole.0.into_iter().map(|s| scaled(s, x, y, k, k)).collect()), hour(p, 0xFFCE7A, 0xFFD48C, 0x55618E));
         }
         // The hull: planks, a painted keel and a pale rail along the deck.
         self.s.area(
@@ -589,40 +595,10 @@ impl Draw<'_> {
         // A lantern at the stern while it is dark.
         let dark = 1.0 - smooth(0.5, 0.95, p);
         self.s.path(part("M -23.4 -9.6 L -23.4 -16"), 0.8 * k, wood);
-        let (lx, ly) = (x - 23.4 * wide * k, y - 17.4 * k);
+        let (lx, ly) = (x - 23.4 * k, y - 17.4 * k);
         if dark > 0.01 {
             self.s.circle(lx, ly, 17.0 * k, Paint::Glow { at: (lx, ly), r: 17.0 * k, color: Rgba::rgb(0xFFC064).alpha(0.6 * dark) });
         }
         self.s.circle(lx, ly, 1.7 * k, Rgba::rgb(0xFFE9BE).mix(wood, 0.6 * (1.0 - dark)));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sail(sea: &mut Sea, step: Step, seconds: f32) {
-        for _ in 0..(seconds * 60.0) as usize {
-            sea.step(step, 1.0 / 60.0);
-            assert!(sea.boat.is_finite() && (-130.0..WINDOW.0 + 80.0).contains(&sea.boat), "{step:?} {sea:?}");
-            assert!((0.0..=1.0).contains(&sea.day.0) && (0.0..=1.0).contains(&sea.open.0));
-        }
-    }
-
-    #[test]
-    fn however_one_hurries_the_boat_gets_where_one_is() {
-        let mut sea = Sea::default();
-        for step in Step::ALL {
-            sail(&mut sea, step, 0.15);
-        }
-        for step in Step::ALL.into_iter().rev().chain(Step::ALL) {
-            sail(&mut sea, step, 0.4);
-        }
-        for step in Step::ALL.into_iter().chain(Step::ALL.into_iter().rev()) {
-            sail(&mut sea, step, 9.0);
-            let there = Sea::still(step);
-            assert!((sea.boat - there.boat).abs() < 1.5, "{step:?}: {} for {}", sea.boat, there.boat);
-            assert_eq!((sea.day.0, sea.open.0, sea.bow), (there.day.0, there.open.0, 1.0));
-        }
     }
 }

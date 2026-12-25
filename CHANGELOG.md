@@ -2,12 +2,10 @@
 
 ## 2.9.0
 
-- Setup is a short voyage now. Stars come out, a small boat sails in and a light
-  goes on far out at sea; "Set sail" and it is off. From stop to stop the boat
-  moves along the horizon, its sail in the chosen colour, and the sky turns
-  lighter. At the end the sun rises over the island one has come to, with what
-  was chosen on the way. Enter alone leads through it.
-- Nothing of it moves when animations are off.
+- Something is seen once before setup: a small boat sails out of the night to an
+  island where the sun rises, while the words say that something new begins. A
+  button or Enter leads on to setup at any time. Setup itself is as it was.
+- With animations off it is a single still picture.
 
 ## 2.8.2
 

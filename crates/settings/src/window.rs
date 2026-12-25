@@ -16,8 +16,8 @@ use hdx_core::{RectF, Rgba};
 use hdx_island::{Island, Model, eager};
 use hdx_renderer::{Icon, Paint, Scene, TextStyle};
 
+use crate::intro::Intro;
 use crate::pages::{Command, Kind, Page, Row, Show};
-use crate::voyage::Sea;
 use crate::welcome::{self, Step};
 
 /// The size of the window's inside, in units.
@@ -67,6 +67,8 @@ pub(crate) enum Act {
     Page(Page),
     Style(Style),
     Accent(AccentSource),
+    /// From the intro to the first step.
+    Begin,
     /// To another step of the welcome.
     Step(Step),
     Toggle(usize),
@@ -93,6 +95,10 @@ pub struct Settings {
     pub page: Page,
     /// The welcome is shown instead of the pages.
     welcome: Option<Step>,
+    /// What is seen before its first step.
+    intro: Option<Intro>,
+    /// Things may move.
+    alive: bool,
     scroll: f32,
     /// The height of everything on the page.
     full: f32,
@@ -109,10 +115,6 @@ pub struct Settings {
     /// in seconds, and for which speed and bounce.
     play: Option<(Island, f32, (f32, f32))>,
     dt: f32,
-    /// Things may move.
-    alive: bool,
-    /// The sea of the first start.
-    sea: Sea,
 }
 
 impl Default for Settings {
@@ -120,6 +122,8 @@ impl Default for Settings {
         Self {
             page: Page::General,
             welcome: None,
+            intro: None,
+            alive: false,
             scroll: 0.0,
             full: 0.0,
             pointer: None,
@@ -131,8 +135,6 @@ impl Default for Settings {
             down: None,
             play: None,
             dt: 0.0,
-            alive: false,
-            sea: Sea::default(),
         }
     }
 }
@@ -155,12 +157,13 @@ impl Settings {
     /// Shows the steps of the first start.
     pub fn show_dock(&mut self) {
         self.welcome = None;
+        self.intro = None;
         self.set_page(Page::Dock);
     }
 
     pub fn start_welcome(&mut self) {
-        self.welcome = Some(Step::Sail);
-        self.sea = Sea::default();
+        self.welcome = Some(Step::Style);
+        self.intro = Some(Intro::default());
         self.focus = None;
         self.scroll = 0.0;
     }
@@ -180,17 +183,20 @@ impl Settings {
     pub fn step(&mut self, dt: f32, cfg: &Config, moving: bool) -> bool {
         self.alive = moving && cfg.motion.enabled;
         self.dt = if self.alive { dt } else { 0.0 };
-        if let Some(step) = self.welcome.filter(|_| self.alive) {
+        if let Some(i) = &mut self.intro {
             // A picture that took long isn't made up for: nothing is missed.
-            self.sea.step(step, dt.min(0.05));
+            let goes_on = if self.alive { i.step(dt.min(0.05)) } else { !i.leaves() };
+            if !goes_on {
+                self.intro = None;
+            }
         }
         self.ease.step(dt, Feel::new(cfg.motion.speed * 1.25, 0.0), moving && cfg.motion.enabled)
     }
 
     /// The last picture has set something going: there has to be another.
     pub fn restless(&self) -> bool {
-        // The sea never rests, nor does the step that shows how the island moves.
-        self.ease.restless() || self.play.as_ref().is_some_and(|p| p.1 < PLAYS) || self.welcome == Some(Step::Pace) || self.welcome.is_some() && self.alive
+        // The step that shows how the island moves never stops showing it.
+        self.ease.restless() || self.play.as_ref().is_some_and(|p| p.1 < PLAYS) || self.welcome == Some(Step::Pace) || self.intro.is_some() && self.alive
     }
 
     /// The rows that can be clicked now.
@@ -283,6 +289,14 @@ impl Settings {
                 self.play = None;
                 return Some(Change::Look);
             }
+            Act::Begin => {
+                match &mut self.intro {
+                    Some(i) if self.alive => i.leave(),
+                    _ => self.intro = None,
+                }
+                self.focus = None;
+                return Some(Change::Look);
+            }
             Act::Step(to) => {
                 self.welcome = Some(to);
                 self.focus = None;
@@ -325,6 +339,9 @@ impl Settings {
     }
 
     pub fn key(&mut self, key: Key, cfg: &mut Config) -> Option<Change> {
+        if key == Key::Enter && self.intro.is_some_and(|i| !i.leaves()) {
+            return self.act(Act::Begin, cfg);
+        }
         let n = self.hits.len();
         if n == 0 {
             return None;
@@ -333,9 +350,7 @@ impl Settings {
             Key::Next | Key::Down => self.focus = Some(self.focus.map_or(0, |f| (f + 1) % n)),
             Key::Previous | Key::Up => self.focus = Some(self.focus.map_or(n - 1, |f| (f + n - 1) % n)),
             Key::Enter => {
-                // The way on is the last there is in the welcome.
-                let at = self.focus.or(self.in_welcome().then_some(n - 1))?;
-                let act = self.hits.get(at)?.act;
+                let act = self.hits.get(self.focus?)?.act;
                 return self.act(act, cfg);
             }
             Key::Left | Key::Right => {
@@ -423,10 +438,15 @@ impl Settings {
             down: self.down,
             held: self.held.is_some(),
             group: None,
-            sea: self.welcome.map_or(self.sea, |s| if self.alive { self.sea } else { Sea::still(s) }),
         };
         if let Some(step) = self.welcome {
-            d.welcome(step);
+            let intro = self.intro.map(|i| if self.alive { i } else { Intro::still() });
+            if intro.is_none_or(|i| i.leaves()) {
+                d.welcome(step);
+            }
+            if let Some(i) = intro {
+                d.intro(i);
+            }
             if let Some(h) = self.focus.and_then(|f| d.hits.get(f)) {
                 d.s.stroke(h.rect.inset(-3.0), 12.0, 2.0, t.accent);
             }
@@ -503,7 +523,6 @@ pub(crate) struct Draw<'a> {
     pub down: Option<(f32, f32)>,
     pub held: bool,
     pub played: Option<Scene>,
-    pub sea: Sea,
     /// Rows that share one card: where its first command went, and its left
     /// edge, top and width.
     pub group: Option<(usize, f32, f32, f32)>,
@@ -1081,7 +1100,8 @@ mod tests {
             o.c.general.language = lang;
             o.s.start_welcome();
             o.draw();
-            o.click(Act::Step(Step::Style));
+            assert_eq!(o.click(Act::Begin), Some(Change::Look));
+            o.draw();
             assert_eq!(o.click(Act::Style(Style::Hyper)), Some(Change::Config));
             assert_eq!(o.c.island.style, Style::Hyper);
             o.click(Act::Step(Step::Color));
@@ -1107,20 +1127,30 @@ mod tests {
             let was = o.c.island.open_on_hover;
             o.click(Act::Toggle(2));
             assert_ne!(o.c.island.open_on_hover, was);
-            o.click(Act::Step(Step::Arrive));
             assert_eq!(o.click(Act::Run(Command::Done)), Some(Change::Run(Command::Done)));
         }
     }
 
     #[test]
-    fn enter_alone_sails_through_the_whole_welcome() {
-        let mut o = Open::at(Page::General);
-        o.s.start_welcome();
-        for step in Step::ALL {
+    fn the_intro_can_be_left_at_any_time_and_leaves_the_steps_as_they_are() {
+        for wait in [0, 1, 40, 200, 600] {
+            let mut o = Open::at(Page::General);
+            o.s.start_welcome();
+            for _ in 0..wait {
+                o.s.step(1.0 / 60.0, &o.c, true);
+                assert!(o.s.restless());
+            }
             o.draw();
-            assert_eq!(o.s.welcome, Some(step));
-            let last = o.s.key(Key::Enter, &mut o.c);
-            assert_eq!(last == Some(Change::Run(Command::Done)), step == Step::Arrive);
+            assert!(o.s.hits.len() == 1 && o.s.hits[0].act == Act::Begin, "{wait}");
+            let r = o.s.hits[0].rect;
+            assert!(r.x >= 0.0 && r.right() <= WINDOW.0 && r.bottom() <= WINDOW.1);
+            assert_eq!(o.s.key(Key::Enter, &mut o.c), Some(Change::Look));
+            for _ in 0..60 {
+                o.s.step(1.0 / 60.0, &o.c, true);
+                o.draw();
+            }
+            assert!(o.s.intro.is_none() && o.s.welcome == Some(Step::Style), "{wait}");
+            assert!(o.s.hits.iter().any(|h| h.act == Act::Step(Step::Color)));
         }
     }
 
@@ -1186,7 +1216,6 @@ mod tests {
                 down: None,
                 held: false,
                 played: None,
-                sea: Sea::default(),
                 group: None,
             };
             for row in Page::ALL.into_iter().flat_map(Page::rows) {

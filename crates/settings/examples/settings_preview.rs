@@ -52,11 +52,13 @@ fn main() {
         let mut c = Config::default();
         let mut s = Settings::default();
         s.start_welcome();
-        for (i, style) in [Style::Island, Style::Island, Style::Notch, Style::Hyper, Style::Island, Style::Island, Style::Island, Style::Island].into_iter().enumerate() {
+        shot(format!("intro-{code}"), &mut s, &c, lang);
+        s.key(Key::Enter, &mut c);
+        for (i, style) in [Style::Island, Style::Notch, Style::Hyper, Style::Island, Style::Island, Style::Island].into_iter().enumerate() {
             c.island.style = style;
-            c.dock.enabled = i >= 5 && lang == Lang::En;
+            c.dock.enabled = i == 4 && lang == Lang::En;
             shot(format!("welcome-{code}-{}", i + 1), &mut s, &c, lang);
-            if i == 7 {
+            if i == 5 {
                 break;
             }
             // The last thing the keyboard reaches is the way on.
