@@ -272,7 +272,10 @@ impl<'a> Painter<'a> {
                     let Some(p) = images.get(*id) else { return Ok(()) };
                     let bmp = self.bitmap(*id, p)?;
                     let k = (r.w / p.width as f32).max(r.h / p.height as f32);
-                    let whole = r.centered(p.width as f32 * k, p.height as f32 * k);
+                    // Cut by a round edge it reaches a little past it: its own
+                    // edge is soft and would show as a pale seam.
+                    let past = if *radius > 0.0 { 1.0 + 2.0 / r.w.min(r.h).max(8.0) } else { 1.0 };
+                    let whole = r.centered(p.width as f32 * k * past, p.height as f32 * k * past);
                     self.push(*r, *radius, 1.0)?;
                     self.ctx.DrawBitmap(&bmp, Some(&rect(whole)), 1.0, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None);
                     self.pop();

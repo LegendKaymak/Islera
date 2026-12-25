@@ -2,10 +2,12 @@
 
 ## 2.8.2
 
-- No empty strip under maximised windows and the dock any more. Windows could
-  still keep its hidden taskbar's room when the dock asked for its own, and the
-  dock asked only once. It now looks again until the room is free, and tells
-  Windows once more that its bar hides when asking isn't enough.
+- No empty strip under maximised windows any more: with the dock on, Windows
+  kept the hidden taskbar's room as well. The dock's new place was told to our
+  own window for the icons next to the clock and never reached Windows.
+- A song's line ends round, without the handle that stood out of it.
+- Wallpapers: the chosen picture stands inside its ring, which is no longer cut
+  off at the edge; every picture has a fine, clean edge.
 
 ## 2.8.1
 

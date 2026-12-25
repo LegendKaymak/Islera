@@ -104,6 +104,35 @@ fn wait<T>(news: &Receiver<News>, secs: u64, mut wanted: impl FnMut(News) -> Opt
 }
 
 #[test]
+fn the_dock_s_strip_changes_while_our_window_stands_before_the_taskbar() {
+    use hdx_core::config::DockEdge;
+    let _one = alone_with_the_island();
+    let windows = IslandWindows::dock().unwrap();
+    let screen = desktop::display(false).unwrap().rect;
+    let foot = |h: i32| Some(RectI { top: screen.bottom - h, ..screen });
+    let before = taskbar::kept_below(screen);
+    let held = taskbar::hold(windows.seen, None, foot(58), DockEdge::Bottom);
+    let kept = taskbar::kept_below(screen);
+    let (post, _news) = news();
+    let host = Host::start(post).unwrap();
+    host.stay_first();
+    let held = taskbar::hold(windows.seen, held, foot(40), DockEdge::Bottom);
+    std::thread::sleep(Duration::from_millis(500));
+    let less = taskbar::kept_below(screen);
+    // Ours is the first again.
+    let first = unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }.unwrap();
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(first, Some(&mut pid)) };
+    taskbar::hold(windows.seen, held, None, DockEdge::Bottom);
+    drop(host);
+    // Wine without a desktop keeps nothing free for anybody.
+    if kept != before {
+        assert_eq!(less, kept.map(|k| k - 18));
+        assert_eq!(pid, std::process::id());
+    }
+}
+
+#[test]
 fn a_program_s_icon_comes_to_the_dock_and_hears_its_clicks() {
     let (post, news) = news();
     let host = Host::start(post).unwrap();

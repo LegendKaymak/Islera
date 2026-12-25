@@ -296,6 +296,7 @@ fn main() {
     walls.walls.current = hdx_core::wallpapers::Pick::Picture("ps-2".into());
     let mut c = cfg.clone();
     shot("wall-normal", &mut open(Tab::Wallpapers), &walls, &c, tr);
+    walls.walls.current = hdx_core::wallpapers::Pick::Yours;
     shot("wall-en", &mut open(Tab::Wallpapers), &walls, &c, Tr::new(Lang::En, ""));
     let mut sc = open(Tab::Wallpapers);
     for _ in 0..9 {

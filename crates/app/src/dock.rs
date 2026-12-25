@@ -20,7 +20,7 @@ use hdx_platform_windows::desktop::{self, Display};
 use hdx_platform_windows::graphics::{Another, Canvas, Glass, Graphics, How};
 use hdx_platform_windows::liquid::{self, Liquid};
 use hdx_platform_windows::log::Work;
-use hdx_platform_windows::taskbar::{self, Away, Held, Mend, Standing};
+use hdx_platform_windows::taskbar::{self, Away, Held, Standing};
 use hdx_platform_windows::window::{self, Event, IslandWindows};
 use hdx_platform_windows::{Handle, Post, Result, finder, icons, log};
 use hdx_renderer::path::Shape;
@@ -318,7 +318,6 @@ impl DockPart {
             }
             Ok(Standing::Gone) => {
                 // The screen's foot is free now: the dock moves down into it.
-                // Windows may take a moment more to let go: `look_at_foot`.
                 self.foot.0 = Some(Instant::now() + FOOT / 2);
                 self.check_position();
                 Bar::Kept
@@ -345,33 +344,26 @@ impl DockPart {
         }
     }
 
-    /// Windows sometimes still keeps its hidden taskbar's strip when the dock
-    /// asks for its own: the dock then stood above an empty one, and so did
-    /// every maximised window.
+    /// Whether Windows keeps no more of the screen's foot free than the dock
+    /// stands on: else maximised windows end above an empty strip. Asked anew a
+    /// few times; what is left then belongs to another program's bar.
     fn look_at_foot(&mut self) {
-        let Some(a) = self.away.as_ref().filter(|a| a.is_gone()) else { return };
-        let Some(held) = self.held.filter(|_| !self.check_strip && self.foot.0.is_none_or(|t| Instant::now() >= t)) else { return };
+        if !self.away.as_ref().is_some_and(Away::is_gone) || self.check_strip || self.foot.0.is_some_and(|t| Instant::now() < t) {
+            return;
+        }
+        let Some(held) = &mut self.held else { return };
         self.foot.0 = Some(Instant::now() + FOOT);
         let Some(kept) = taskbar::kept_below(self.screen) else { return };
         // A dock at a side takes nothing of the foot.
         let ours = if held.asked.width() == self.screen.width() { held.asked.height() } else { 0 };
-        let bar = a.height();
         if kept - ours <= 1 {
-            if self.foot.1 > 0 {
-                log::write(&format!("dock: the screen's foot is free again after {} tries", self.foot.1));
-            }
             self.foot.1 = 0;
-            return;
+        } else if self.foot.1 < 3 {
+            log::write(&format!("dock: {kept} pixels kept free at the foot, {ours} of them its own; asking again"));
+            self.foot.1 += 1;
+            held.got = RectI::default();
+            self.check_position();
         }
-        if self.foot.1 == 0 {
-            log::write(&format!("dock: {kept} pixels kept free at the foot, {ours} of them its own, Windows' bar is {bar} high"));
-        }
-        match taskbar::mend(kept, ours, bar, self.foot.1) {
-            Mend::Nothing => {}
-            Mend::Ask => self.check_position(),
-            Mend::Free => a.free(),
-        }
-        self.foot.1 = self.foot.1.saturating_add(1);
     }
 
     /// Explorer started anew: its taskbar shows again.

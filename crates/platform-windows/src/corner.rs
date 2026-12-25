@@ -33,9 +33,10 @@ use windows::Win32::System::Registry::{
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CopyIcon, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, DispatchMessageW, FindWindowExW, FindWindowW, GetMessageW, GetPropW,
-    GetShellWindow, GetWindowThreadProcessId, HICON, HWND_BROADCAST, HWND_MESSAGE, HWND_TOPMOST, InSendMessage, IsWindow, MSG, PostMessageW, PostQuitMessage, RegisterClassExW,
-    RegisterWindowMessageW, RemovePropW, SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetPropW, SetWindowPos, TranslateMessage,
-    WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_COPYDATA, WM_DESTROY, WM_MOUSEMOVE, WM_USER, WNDCLASSEXW, WNDPROC, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    GetShellWindow, GetWindowThreadProcessId, HICON, HWND_BOTTOM, HWND_BROADCAST, HWND_MESSAGE, HWND_TOPMOST, InSendMessage, IsWindow, MSG, PostMessageW, PostQuitMessage,
+    RegisterClassExW, RegisterWindowMessageW, RemovePropW, SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetPropW, SetWindowPos,
+    TranslateMessage, WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_COPYDATA, WM_DESTROY, WM_MOUSEMOVE, WM_USER, WNDCLASSEXW, WNDPROC, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP,
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
@@ -260,6 +261,35 @@ fn come_first(h: HWND) {
     unsafe {
         if FindWindowW(CLASS, None).ok() != Some(h) {
             let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+}
+
+/// Our window out of the way of Windows' taskbar for as long as this lives. An
+/// icon that is handed over meanwhile is found there at the next look.
+pub(crate) struct Aside(Option<HWND>);
+
+impl Aside {
+    pub(crate) fn step() -> Self {
+        // SAFETY: plain calls; only a window of this very process is moved.
+        unsafe {
+            let ours = FindWindowW(CLASS, None).ok().filter(|h| {
+                let mut pid = 0;
+                GetWindowThreadProcessId(*h, Some(&mut pid));
+                pid == std::process::id() && !GetPropW(*h, OURS).is_invalid()
+            });
+            if let Some(h) = ours {
+                let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            Self(ours)
+        }
+    }
+}
+
+impl Drop for Aside {
+    fn drop(&mut self) {
+        if let Some(h) = self.0 {
+            come_first(h);
         }
     }
 }

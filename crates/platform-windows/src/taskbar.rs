@@ -47,6 +47,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, w};
 
+use crate::corner::Aside;
 use crate::desktop::class_of;
 use crate::window::WM_APP_APPBAR;
 use crate::{Handle, News, Post, log, spawn};
@@ -617,6 +618,9 @@ pub fn hold(h: Handle, held: Option<Held>, want: Option<RectI>, edge: DockEdge) 
                 DockEdge::Left => windows::Win32::UI::Shell::ABE_LEFT,
                 DockEdge::Right => windows::Win32::UI::Shell::ABE_RIGHT,
             };
+            // Place and size come back in memory that only the window asked can
+            // reach. Through ours Windows said yes and kept the old strip.
+            let _aside = Aside::step();
             // SAFETY: as above.
             unsafe {
                 if new && SHAppBarMessage(ABM_NEW, &mut d) == 0 {
@@ -650,33 +654,6 @@ pub fn kept_below(screen: RectI) -> Option<i32> {
     unsafe {
         let m = MonitorFromPoint(POINT { x: (screen.left + screen.right) / 2, y: (screen.top + screen.bottom) / 2 }, MONITOR_DEFAULTTONULL);
         (!m.is_invalid() && GetMonitorInfoW(m, &mut i).as_bool()).then_some(i.rcMonitor.bottom - i.rcWork.bottom)
-    }
-}
-
-/// What to do about room at the screen's foot that nobody stands in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mend {
-    Nothing,
-    /// Ask for the dock's place anew: Windows may have let go by now.
-    Ask,
-    /// Tell Windows once more that its bar hides.
-    Free,
-}
-
-/// `kept` of the foot is kept free, the dock takes `ours` of it, Windows' bar
-/// is `bar` high and out of sight; `tried` looks have found the same. Another
-/// program's bar may well stand there: only what is as high as Windows' own
-/// is taken for it, and after a few tries it is left alone.
-pub fn mend(kept: i32, ours: i32, bar: i32, tried: u32) -> Mend {
-    let over = kept - ours;
-    if over <= 1 {
-        return Mend::Nothing;
-    }
-    match tried {
-        0..=2 => Mend::Ask,
-        3 | 5 | 7 if (over - bar).abs() <= 2 => Mend::Free,
-        4 | 6 | 8 if (over - bar).abs() <= 2 => Mend::Ask,
-        _ => Mend::Nothing,
     }
 }
 
@@ -965,26 +942,6 @@ impl Away {
         Ok(Standing::Gone)
     }
 
-    /// How high Windows' bar is.
-    pub fn height(&self) -> i32 {
-        let mut r = RECT::default();
-        // SAFETY: a plain query into a local.
-        let read = main_tray().is_some_and(|h| unsafe { GetWindowRect(h, &mut r) }.is_ok());
-        if read { r.bottom - r.top } else { 0 }
-    }
-
-    /// Windows still keeps its bar's strip though the bar is hidden: it is told
-    /// again. Only a change of the setting makes it reckon anew.
-    pub fn free(&self) {
-        if let Some(main) = main_tray() {
-            if autohides(main) {
-                set_autohide(main, false);
-            }
-            set_autohide(main, true);
-            rehide();
-        }
-    }
-
     /// It is out of sight now.
     pub fn is_gone(&self) -> bool {
         self.gone
@@ -1056,17 +1013,6 @@ mod tests {
         }
         assert_eq!(Marker::from_file(None), None);
         assert_eq!(Marker::from_file(Some("garbage")), Some(Marker { autohide_was: false }));
-    }
-
-    #[test]
-    fn room_left_by_windows_bar_is_taken_back_and_other_bars_are_left_alone() {
-        // 145 pixels kept free where the dock takes 85 and the hidden bar 60.
-        let all: Vec<Mend> = (0..10).map(|n| mend(145, 85, 60, n)).collect();
-        assert_eq!(all[..5], [Mend::Ask, Mend::Ask, Mend::Ask, Mend::Free, Mend::Ask]);
-        assert_eq!(all[9], Mend::Nothing);
-        assert!((0..10).all(|n| mend(85, 85, 60, n) == Mend::Nothing && mend(3, 3, 60, n) == Mend::Nothing));
-        // Another program's bar of 40.
-        assert!((0..10).all(|n| mend(125, 85, 60, n) != Mend::Free));
     }
 
     #[test]

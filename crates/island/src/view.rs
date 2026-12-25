@@ -1308,7 +1308,7 @@ impl Look<'_> {
             Some(part) => {
                 const TIME: f32 = 46.0;
                 let line = RectF::new(r.x + TIME, y, r.w - 2.0 * TIME, 0.0);
-                self.song_line(line, part, plays, track.can_seek, accent, s);
+                self.wavy(RectF::new(line.x, y - 2.5, line.w, 5.0), part, accent, plays, s);
                 if track.can_seek {
                     hits.push(Hit { rect: RectF::new(line.x - GRIP, y - 12.0, line.w + 2.0 * GRIP, 24.0), action: Action::Seek, slider: true });
                 }
@@ -1371,17 +1371,6 @@ impl Look<'_> {
             let x = r.right() - 104.0;
             self.icon_button(RectF::new(x - 38.0, r.cy() - 13.0, 26.0, 26.0), self.speaker(), 17.0, Action::Mute, s, hits);
             self.slider(RectF::new(x, r.cy() - 2.5, r.right() - GRIP - x, 5.0), if v.muted { 0.0 } else { v.level }, accent, Action::Volume, s, hits);
-        }
-    }
-
-    /// Where the song is: a wave for what has played, flat while it pauses,
-    /// and a plain line for the rest.
-    fn song_line(&self, r: RectF, part: f32, plays: f32, thumb: bool, accent: Rgba, s: &mut Scene) {
-        let (x0, x1, y) = (r.x + 2.5, r.right() - 2.5, r.y);
-        let at = x0 + (x1 - x0) * part.clamp(0.0, 1.0);
-        self.wavy(RectF::new(r.x, y - 2.5, r.w, 5.0), part, accent, plays, s);
-        if thumb {
-            s.fill(RectF::new(at - 2.0, y - 10.0, 4.0, 20.0), 2.0, accent);
         }
     }
 
@@ -1991,36 +1980,40 @@ impl Look<'_> {
             };
             let from = s.cmds.len();
             let heat = self.heat(cell);
-            let radius = 9.0;
+            let on = self.ease.to(key(("wall-on", i)), f32::from(pick == w.current)).clamp(0.0, 1.0);
+            // The chosen one steps back into its ring. All of it stays within
+            // the cell: what is outside is cut off at the grid's edge.
+            let pic = cell.inset(4.0 * on);
+            let radius = 11.0 - 3.5 * on;
             match image {
-                Some(id) => s.image(id, cell, radius),
+                Some(id) => s.image(id, pic, radius),
                 None => {
-                    s.fill(cell, radius, t.card());
-                    s.icon(Icon::Picture, cell, 20.0, t.faint());
+                    s.fill(pic, radius, t.card());
+                    s.icon(Icon::Picture, pic, 20.0, t.faint());
                 }
             }
-            let on = self.ease.to(key(("wall-on", i)), f32::from(pick == w.current)).clamp(0.0, 1.0);
             if heat > 0.01 {
-                s.fill(cell, radius, Rgba::WHITE.alpha(0.08 * heat));
+                s.fill(pic, radius, Rgba::WHITE.alpha(0.1 * heat));
             }
-            let ring = on.max(0.6 * heat);
-            if ring > 0.01 {
-                s.stroke(cell.inset(-1.5), radius + 1.5, 2.0, t.accent.mix(Rgba::WHITE, 0.6 * (1.0 - on)).fade(ring));
+            // A fine edge, so that dark and light pictures end as clearly.
+            s.stroke(pic.inset(0.5), radius - 0.5, 1.0, Rgba::WHITE.alpha((0.14 + 0.3 * heat) * (1.0 - on)));
+            if on > 0.01 {
+                s.stroke(cell.inset(1.0), 10.0, 2.0, t.accent.fade(on));
             }
             if on > 0.01 {
                 // A tick in the corner of the one on the desktop.
-                let (cx, cy) = (cell.right() - 12.0, cell.y + 12.0);
+                let (cx, cy) = (pic.right() - 12.0, pic.y + 12.0);
                 s.circle(cx, cy, 8.0 * on, t.accent);
                 s.path(Path::line(&[(cx - 3.4, cy + 0.2), (cx - 0.8, cy + 2.8), (cx + 3.6, cy - 2.6)]), 1.7, t.on_accent().fade(on));
             }
             if w.busy.as_ref() == Some(&pick) {
-                let (x, y) = (cell.x + 15.0, cell.y + 15.0);
-                s.stroke(cell.inset(1.0), radius, 2.0, t.accent);
+                let (x, y) = (pic.x + 15.0, pic.y + 15.0);
+                s.stroke(cell.inset(1.0), 10.0, 2.0, t.accent);
                 s.circle(x, y, 11.0, Rgba::BLACK.alpha(0.68));
                 s.path(arc(x, y, 7.0, spin, spin + 0.7), 2.0, Rgba::WHITE);
             }
             if i == 0 {
-                let tag = RectF::new(cell.x + 6.0, cell.bottom() - 22.0, words_width(self.tr.get("wall.yours"), 10.5) + 14.0, 16.0);
+                let tag = RectF::new(pic.x + 6.0, pic.bottom() - 22.0, words_width(self.tr.get("wall.yours"), 10.5) + 14.0, 16.0);
                 s.fill(tag, 8.0, Rgba::BLACK.alpha(0.55));
                 s.text(self.tr.get("wall.yours"), tag, TextStyle::new(10.5, 600).center(), Rgba::WHITE);
             }
