@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.1
+
+- Setup says on its Dock page that the dock is still in beta, may cause some
+  trouble, and how to get the Windows taskbar back. Dock settings say so too.
+
 ## 2.8.0
 
 - Quick settings of its own over the signs on the dock: Wi-Fi with the networks

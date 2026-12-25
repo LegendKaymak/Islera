@@ -5,7 +5,7 @@ Geliştirici: Legend Kaymak. [English](README.md)
 
 ![Açık ada, medya](docs/pictures/open-media.png)
 
-> **2.8.0 önizleme sürümü.** Linux’ta çapraz derlendi; Windows’a özel testler Wine’da çalıştırıldı, gerçek Windows’ta canlı kullanım doğrulanmadı. Görseller projenin örnek verilerle çizdiği önizlemelerdir. [Test notları](TESTING.md)
+> **2.8.1 önizleme sürümü.** Linux’ta çapraz derlendi; Windows’a özel testler Wine’da çalıştırıldı, gerçek Windows’ta canlı kullanım doğrulanmadı. Görseller projenin örnek verilerle çizdiği önizlemelerdir. [Test notları](TESTING.md)
 
 ## Neler yapar
 
@@ -38,7 +38,7 @@ Geliştirici: Legend Kaymak. [English](README.md)
 - Dock'un üstünde açılan, aynı temada bir Başlat menüsü: arama, sabitlenenler, tüm uygulamalar, kilitle, uyku, yeniden başlat, kapat
 - Dock'un üstünde aynı temada hızlı ayarlar ve bildirimler: Wi-Fi ağları, Bluetooth, parlaklık, ses çıkışı, koyu mod; uygulamaların bildirimleri ve takvim
 
-Dock açılınca Windows görev çubuğunun yerine geçer; saatin yanındaki uygulama simgeleri de Dock’a gelir. Kurulumdaki ve Dock ayarlarındaki düğme ikisini birlikte tutar. Dock menüsü, normal çıkış, bekçi işlem, sonraki açılış ve `islera.exe --restore-taskbar` kurtarma yollarını önce bir test sisteminde doğrulayın.
+Dock henüz beta. Açılınca Windows görev çubuğunun yerine geçer; saatin yanındaki uygulama simgeleri de Dock’a gelir. Kurulumdaki ve Dock ayarlarındaki düğme ikisini birlikte tutar. Dock menüsü, normal çıkış, bekçi işlem, sonraki açılış ve `islera.exe --restore-taskbar` kurtarma yollarını önce bir test sisteminde doğrulayın.
 
 ## Kullanım
 

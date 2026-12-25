@@ -294,6 +294,9 @@ impl Draw<'_> {
                     self.s.fill(RectF::new(b.x + 9.0 + j as f32 * 28.5, b.y + 5.0, 22.0, 22.0), 6.5, Rgba::rgb(color));
                 }
                 self.s.fill(RectF::new(b.x + 16.0, b.bottom() - 4.0, 8.0, 2.0), 1.0, look.accent);
+                let tag = RectF::new(d.right() - 58.0, d.y + 10.0, 48.0, 22.0);
+                self.s.fill(tag, 11.0, t.accent);
+                self.s.text(self.tr.get("wel.dock.beta"), tag, TextStyle::new(11.5, 700).center(), t.on_accent());
             } else {
                 // Windows' bar, from edge to edge.
                 self.s.push(d, 11.0, 1.0);
@@ -326,11 +329,13 @@ impl Draw<'_> {
             self.dent(from, c);
             self.hit(c, Act::Dock(dock));
         }
-        // What it takes, said before it is chosen.
-        let n = RectF::new(r.x, r.y + 306.0, r.w, 40.0);
+        // That it is young and what it takes, said before it is chosen.
+        let n = RectF::new(r.x, r.y + 306.0, r.w, 72.0);
         self.s.fill(n, 12.0, t.accent.fade(0.12));
-        self.s.icon(Icon::System, RectF::new(n.x + 14.0, n.y, 18.0, n.h), 16.0, t.accent);
-        self.s.text(self.tr.get("wel.dock.memory"), RectF::new(n.x + 42.0, n.y, n.w - 56.0, n.h), TextStyle::new(12.5, 500), t.ink.fade(0.86));
+        for (icon, key, y, h) in [(Icon::Info, "wel.dock.beta.d", 8.0, 28.0), (Icon::System, "wel.dock.memory", 36.0, 28.0)] {
+            self.s.icon(icon, RectF::new(n.x + 14.0, n.y + y, 18.0, h), 16.0, t.accent);
+            self.s.text(self.tr.get(key), RectF::new(n.x + 42.0, n.y + y, n.w - 56.0, h), TextStyle::new(12.5, 500), t.ink.fade(0.86));
+        }
     }
 
     /// A pill that opens to an island and closes again, as `pace` moves it:

@@ -5,7 +5,7 @@ By Legend Kaymak. [Türkçe](README.tr.md)
 
 ![The open island, media](docs/pictures/open-media.png)
 
-> **Version 2.8.0 preview.** It is cross-compiled from Linux; the tests for Windows were run on Wine, live behavior on Windows itself is unverified. The pictures are software-rendered previews with sample data. See [testing notes](TESTING.md).
+> **Version 2.8.1 preview.** It is cross-compiled from Linux; the tests for Windows were run on Wine, live behavior on Windows itself is unverified. The pictures are software-rendered previews with sample data. See [testing notes](TESTING.md).
 
 | | |
 |---|---|
@@ -43,7 +43,7 @@ By Legend Kaymak. [Türkçe](README.tr.md)
 - A Start menu above the dock in the same theme: search, pinned apps, all apps, lock, sleep, restart, shut down
 - Quick settings and notifications above the dock in the same theme: Wi-Fi networks, Bluetooth, brightness, sound output, dark mode; what programs have told, and the month
 
-The dock takes the place of the Windows taskbar as soon as it is on, with the programs' icons next to the clock; a switch in setup and Dock settings keeps both. Recovery paths include the Dock menu, normal exit, a watchdog, the next start and `islera.exe --restore-taskbar`. Verify recovery on a test system first. See [architecture](ARCHITECTURE.md).
+The dock is in beta. It takes the place of the Windows taskbar as soon as it is on, with the programs' icons next to the clock; a switch in setup and Dock settings keeps both. Recovery paths include the Dock menu, normal exit, a watchdog, the next start and `islera.exe --restore-taskbar`. Verify recovery on a test system first. See [architecture](ARCHITECTURE.md).
 
 ## Use
 
