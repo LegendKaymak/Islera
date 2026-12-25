@@ -241,7 +241,7 @@
   "about.taskbar.d": "Dock açıkken Windows’un görev çubuğu gizlenebilir; saatin yanındaki uygulama simgeleri o zaman dock’ta durur. Islera kapanınca çubuk geri gelir.",
   "told.newer": "Güncelleme hazır",
   "told.quiet": "Ctrl+Alt+H geri getirir",
-  "told.unseen": "Pencereli Tam Ekran modunda görünür",
+  "told.unseen": "Pencereli Tam Ekran’ı seç",
   "told.played": "Oyun bitti",
   "unit.h": "sa",
   "unit.min": "dk",

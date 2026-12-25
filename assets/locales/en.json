@@ -241,7 +241,7 @@
   "about.taskbar.d": "While the dock is on, Windows’ taskbar can be hidden; the programs’ icons next to the clock then stand on the dock. When Islera quits, the taskbar comes back.",
   "told.newer": "Update ready",
   "told.quiet": "Ctrl+Alt+H brings it back",
-  "told.unseen": "shows in Windowed Fullscreen",
+  "told.unseen": "needs Windowed Fullscreen",
   "told.played": "Game over",
   "unit.h": "h",
   "unit.min": "min",

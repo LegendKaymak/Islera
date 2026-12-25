@@ -85,7 +85,7 @@ impl Told {
     pub fn width(&self) -> f32 {
         match self {
             Told::Quiet => 318.0,
-            Told::Unseen => 356.0,
+            Told::Unseen => 372.0,
             Told::Newer(_) => 288.0,
             Told::Played(..) => 272.0,
             _ => 240.0,

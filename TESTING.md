@@ -200,4 +200,4 @@ ayarlar ve bildirim düğmeleri ile konum henüz denenmedi.
 - Dock simgelerini sürükle, sabitle ve yeniden başlat. Sağ tıkla yeni pencere aç, kaydedilmemiş dosyada kapatmayı iptal et. İki farklı DPI ekranında üç kenarı, üzerine gelmeyi, tam ekranı ve otomatik gizlemeyi dene.
 - Raf doluyken açılışı ve ilk Raf ziyaretini dene. Sabit masaüstünde bir dakika bekle, islera.log içinde açılış, işlemci ve bellek satırlarını incele. Ayar aktarımından sonra sabitlemeler yerel kalmalı ve görev çubuğu görünmeli.
 
-Valorant'ta elle denenecek: "Tam Ekran"da Islera hiç görünmemeli, oyundan çıkınca "Pencereli Tam Ekran modunda görünür" demeli; "Pencereli Tam Ekran"da CPU/GPU/RAM şeridi görünmeli.
+Valorant'ta elle denenecek: "Tam Ekran"da Islera hiç görünmemeli, oyundan çıkınca "Pencereli Tam Ekran’ı seç" demeli; "Pencereli Tam Ekran"da CPU/GPU/RAM şeridi görünmeli.
