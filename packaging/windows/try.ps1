@@ -35,6 +35,16 @@ public static class Desk {
 }
 '@
 [void][Desk]::SetProcessDPIAware()
+# This Windows comes with its animations off; most have them on.
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Moves {
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool Set(uint what, uint n, IntPtr on, uint f);
+    public static bool On() { return Set(0x1043, 0, (IntPtr)1, 2); }
+}
+'@
+Write-Host "Animations on: $([Moves]::On())"
 if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution 1920 1080 -Force -ErrorAction SilentlyContinue }
 
 function Picture($name) {
@@ -102,7 +112,7 @@ Picture '0-before'
 # The first start of all: the welcome.
 Remove-Item "$dir\data" -Recurse -Force -ErrorAction SilentlyContinue
 $p = Start-Process $exe -PassThru
-foreach ($i in 1..5) { Start-Sleep 2; Picture "1-intro-$i" }
+foreach ($i in 1..6) { Start-Sleep -Milliseconds 1300; Picture "1-intro-$i" }
 [Desk]::Keys(0x0D); Start-Sleep 2; Picture '1-welcome'
 Stop-Islera 'welcome' $p
 

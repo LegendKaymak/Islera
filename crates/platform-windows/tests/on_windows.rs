@@ -137,10 +137,10 @@ fn the_dock_s_strip_changes_while_our_window_stands_before_the_taskbar() {
     host.stay_first();
     let ours = first() == std::process::id();
     let held = taskbar::hold(windows.seen, held, foot(40), DockEdge::Bottom);
-    std::thread::sleep(Duration::from_millis(500));
-    let less = taskbar::kept_below(screen);
     // Ours is the first again.
     let still = first() == std::process::id();
+    std::thread::sleep(Duration::from_millis(500));
+    let less = taskbar::kept_below(screen);
     taskbar::hold(windows.seen, held, None, DockEdge::Bottom);
     drop(host);
     // Wine without a desktop keeps nothing free for anybody.

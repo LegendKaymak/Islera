@@ -33,10 +33,9 @@ use windows::Win32::System::Registry::{
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CopyIcon, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyWindow, DispatchMessageW, FindWindowExW, FindWindowW, GetMessageW, GetPropW,
-    GetShellWindow, GetWindowThreadProcessId, HICON, HWND_BOTTOM, HWND_BROADCAST, HWND_MESSAGE, HWND_TOPMOST, InSendMessage, IsWindow, MSG, PostMessageW, PostQuitMessage,
-    RegisterClassExW, RegisterWindowMessageW, RemovePropW, SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetPropW, SetWindowPos,
-    TranslateMessage, WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_COPYDATA, WM_DESTROY, WM_MOUSEMOVE, WM_USER, WNDCLASSEXW, WNDPROC, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_POPUP,
+    GetShellWindow, GetWindowThreadProcessId, HICON, HWND_BROADCAST, HWND_MESSAGE, HWND_TOPMOST, InSendMessage, IsWindow, MSG, PostMessageW, PostQuitMessage, RegisterClassExW,
+    RegisterWindowMessageW, RemovePropW, SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetPropW, SetWindowPos, TranslateMessage,
+    WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_COPYDATA, WM_DESTROY, WM_MOUSEMOVE, WM_USER, WNDCLASSEXW, WNDPROC, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
@@ -259,7 +258,11 @@ fn created() -> u32 {
 fn come_first(h: HWND) {
     // SAFETY: plain calls; `h` is our own window.
     unsafe {
-        if FindWindowW(CLASS, None).ok() != Some(h) {
+        // The first time may only put it among the topmost, behind Windows' own.
+        for _ in 0..2 {
+            if FindWindowW(CLASS, None).ok() == Some(h) {
+                break;
+            }
             let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
@@ -278,8 +281,10 @@ impl Aside {
                 GetWindowThreadProcessId(*h, Some(&mut pid));
                 pid == std::process::id() && !GetPropW(*h, OURS).is_invalid()
             });
-            if let Some(h) = ours {
-                let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            // Just behind Windows' own, still topmost: from there one step brings
+            // it back.
+            if let (Some(h), Some(theirs)) = (ours, main_tray()) {
+                let _ = SetWindowPos(h, Some(theirs), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
             Self(ours)
         }
