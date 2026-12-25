@@ -1,9 +1,11 @@
-//! The first start, in six steps: the type of island, its colour, its look,
-//! how it moves, whether there is a dock, and how it behaves. Every choice goes to the live settings, so the real
-//! island at the top of the screen follows while one chooses.
+//! The first start, as a short voyage: one sets sail at night, passes six
+//! stops (the type of island, its colour, its look, how it moves, whether there
+//! is a dock, how it behaves) and arrives in the morning. Every choice goes to
+//! the live settings, so the real island at the top of the screen follows while
+//! one chooses.
 //!
-//! The night sky behind it and the pill at the bottom right follow
-//! PixelPerch's setup window (MIT; `src/setup/window.rs`).
+//! The night behind it and the pill at the bottom right follow PixelPerch's
+//! setup window (MIT; `src/setup/window.rs`); the sea is our own (`voyage`).
 
 use hdx_animation::key;
 use hdx_core::color::readable_on;
@@ -18,6 +20,8 @@ use crate::window::{Act, Draw, View, WINDOW, words_width};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
+    /// The sea at night, before anything is asked.
+    Sail,
     Style,
     Color,
     Look,
@@ -25,19 +29,30 @@ pub enum Step {
     /// Whether there is a dock below, in Windows' taskbar's place.
     Dock,
     Use,
+    /// Morning, and all of it chosen.
+    Arrive,
 }
 
 impl Step {
-    pub const ALL: [Step; 6] = [Step::Style, Step::Color, Step::Look, Step::Pace, Step::Dock, Step::Use];
+    pub const ALL: [Step; 8] = [Step::Sail, Step::Style, Step::Color, Step::Look, Step::Pace, Step::Dock, Step::Use, Step::Arrive];
+    /// Those that ask something.
+    const STOPS: [Step; 6] = [Step::Style, Step::Color, Step::Look, Step::Pace, Step::Dock, Step::Use];
+
+    /// Nothing but the sea and a few words.
+    pub fn at_sea(self) -> bool {
+        matches!(self, Step::Sail | Step::Arrive)
+    }
 
     fn words(self) -> (&'static str, &'static str) {
         match self {
+            Step::Sail => ("wel.sail", "wel.sail.d"),
             Step::Style => ("wel.style", "wel.style.d"),
             Step::Color => ("wel.color", "wel.color.d"),
             Step::Look => ("wel.look", "wel.look.d"),
             Step::Pace => ("wel.pace", "wel.pace.d"),
             Step::Dock => ("wel.dock", "wel.dock.d"),
             Step::Use => ("wel.use", "wel.use.d"),
+            Step::Arrive => ("wel.arrive", "wel.arrive.d"),
         }
     }
 
@@ -50,6 +65,7 @@ impl Step {
             Step::Pace => "wel.s.pace",
             Step::Dock => "wel.s.dock",
             Step::Use => "wel.s.use",
+            Step::Sail | Step::Arrive => "",
         }
     }
 
@@ -60,7 +76,7 @@ impl Step {
     /// The plain rows of this step, so that clicks find them.
     pub fn rows(self) -> Vec<Row> {
         match self {
-            Step::Style | Step::Color | Step::Pace | Step::Dock => Vec::new(),
+            Step::Sail | Step::Style | Step::Color | Step::Pace | Step::Dock | Step::Arrive => Vec::new(),
             Step::Look => look_rows(),
             Step::Use => use_rows(),
         }
@@ -82,12 +98,15 @@ impl Draw<'_> {
         let t = self.t;
         let (w, h) = WINDOW;
         let all = RectF::new(0.0, 0.0, w, h);
-        self.s.fill(all, 0.0, t.tint);
+        self.voyage(step);
 
         self.mark(RectF::new(PAD, 31.0, 40.0, 18.0));
         self.s.text(self.tr.get("wel.title"), RectF::new(PAD + 52.0, 26.0, 220.0, 28.0), TextStyle::new(14.0, 600), t.ink);
+        if step.at_sea() {
+            return self.at_sea(step);
+        }
         // Where one is, by name: done ones carry a tick, the next ones wait.
-        let names: Vec<(Step, &str, f32)> = Step::ALL.into_iter().map(|s| (s, self.tr.get(s.short()), 0.0)).collect();
+        let names: Vec<(Step, &str, f32)> = Step::STOPS.into_iter().map(|s| (s, self.tr.get(s.short()), 0.0)).collect();
         let widths: Vec<f32> = names.iter().map(|(_, n, _)| 26.0 + words_width(n) * 0.92 + 18.0).collect();
         let mut x = w - PAD - widths.iter().sum::<f32>() + 18.0;
         for ((s, name, _), wd) in names.into_iter().zip(widths) {
@@ -99,15 +118,14 @@ impl Draw<'_> {
                 self.s.icon(Icon::Check, RectF::new(c.0 - 7.0, c.1 - 7.0, 14.0, 14.0), 11.0, t.ink);
             } else {
                 self.s.circle(c.0, c.1, 9.0, t.ink.fade(0.1).mix(t.accent, on));
-                self.s.text(format!("{}", s as usize + 1), RectF::new(c.0 - 9.0, c.1 - 9.0, 18.0, 18.0), TextStyle::new(11.0, 700).center(), t.dim().mix(t.on_accent(), on));
+                self.s.text(format!("{}", s as usize), RectF::new(c.0 - 9.0, c.1 - 9.0, 18.0, 18.0), TextStyle::new(11.0, 700).center(), t.dim().mix(t.on_accent(), on));
             }
             let ink = if past { t.dim() } else { t.faint().mix(t.ink, on) };
             self.s.text(name, RectF::new(x + 24.0, 30.0, wd - 26.0, 20.0), TextStyle::new(12.5, if s == step { 650 } else { 500 }), ink);
             x += wd;
         }
-        // A hairline under the head and above the foot, instead of decoration.
+        // A hairline under the head; the foot is the sea.
         self.s.fill(RectF::new(0.0, 66.0, w, 1.0), 0.0, t.ink.fade(0.07));
-        self.s.fill(RectF::new(0.0, h - 84.0, w, 1.0), 0.0, t.ink.fade(0.07));
 
         // The steps come in from the side one goes to.
         let comes = self.ease.from(key(("welcome", step as usize)), 0.0, 1.0).clamp(0.0, 1.0);
@@ -122,7 +140,7 @@ impl Draw<'_> {
 
         let area = RectF::new(PAD, FROM, w - 2.0 * PAD, h - FROM - 92.0);
         match step {
-            Step::Style => self.styles(area, 292.0),
+            Step::Style => self.styles(RectF { h: 384.0, ..area }, 262.0),
             Step::Color => self.colors(area),
             Step::Look => self.looks(area),
             Step::Pace => self.paces(area),
@@ -136,6 +154,7 @@ impl Draw<'_> {
                 }
                 self.close_group(y);
             }
+            Step::Sail | Step::Arrive => {}
         }
 
         if comes < 1.0 {
@@ -157,19 +176,78 @@ impl Draw<'_> {
             self.dent(from, b);
             self.hit(b, Act::Step(to));
         }
-        let (label, act) = match step.away(1) {
-            Some(to) => ("wel.next", Act::Step(to)),
-            None => ("wel.done", Act::Run(Command::Done)),
-        };
-        let label = self.tr.get(label);
+        let label = self.tr.get("wel.next");
         let bw = words_width(label) + 64.0;
-        let b = RectF::new(w - PAD - bw, y, bw, 40.0);
+        self.onward(RectF::new(w - PAD - bw, y, bw, 40.0), label, step);
+    }
+
+    /// The button to the next step, or out of here.
+    fn onward(&mut self, b: RectF, label: &str, step: Step) {
+        let t = self.t;
         let from = self.s.cmds.len();
-        let heat = self.heat("next", b);
-        self.s.fill(b, 20.0, t.accent.mix(t.ink, 0.25 * heat));
-        self.s.text(label, b, TextStyle::new(14.0, 700).center(), t.on_accent());
+        let heat = self.heat(("next", step as usize), b);
+        self.s.fill(b, b.h / 2.0, t.accent.mix(t.ink, 0.25 * heat));
+        self.s.text(label, b, TextStyle::new(if b.h > 42.0 { 15.0 } else { 14.0 }, 700).center(), t.on_accent());
         self.dent(from, b);
-        self.hit(b, act);
+        self.hit(b, step.away(1).map_or(Act::Run(Command::Done), Act::Step));
+    }
+
+    /// Setting sail and arriving: a few large words that come one after the
+    /// other, and one button.
+    fn at_sea(&mut self, step: Step) {
+        let t = self.t;
+        let comes = self.ease.from(key(("welcome", step as usize)), 0.0, 1.0).clamp(0.0, 1.0);
+        self.ease.to(key("welcome"), step as usize as f32);
+        let (title, note) = step.words();
+        let (x, wide) = (PAD + 10.0, 520.0);
+        let mut turn = 0.0;
+        let mut y = 112.0;
+        // Each line a little after the one before it, from a little below.
+        let mut line = |me: &mut Self, h: f32, draw: &mut dyn FnMut(&mut Self, RectF)| {
+            let k = (comes * 1.75 - turn).clamp(0.0, 1.0);
+            turn += 0.15;
+            let r = RectF::new(x, y, wide, h);
+            me.s.push(RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1), 0.0, k);
+            let from = me.s.cmds.len();
+            draw(me, r);
+            me.s.shift(from, 0.0, 22.0 * (1.0 - k));
+            me.s.pop();
+            y += h;
+        };
+        for words in self.tr.get(title).split('\n') {
+            line(self, 60.0, &mut |me, r| me.s.text(words, r, TextStyle::new(50.0, 750), t.ink));
+        }
+        line(self, 74.0, &mut |me, r| me.s.text(me.tr.get(note), RectF::new(r.x + 2.0, r.y + 14.0, 440.0, 58.0), TextStyle::new(16.0, 450).wrapped(), t.ink.fade(0.82)));
+        if step == Step::Arrive {
+            // What one has chosen on the way.
+            line(self, 44.0, &mut |me, r| {
+                let mut cx = r.x;
+                let c = me.cfg;
+                let pace = Pace::of(c).map(Pace::key);
+                let dock = if c.dock.enabled { "wel.dock.yes" } else { "wel.dock.no" };
+                for word in [Some(c.island.style.key()), Some(c.appearance.theme.key()), pace, Some(dock)].into_iter().flatten() {
+                    let word = me.tr.get(word);
+                    let b = RectF::new(cx, r.y + 6.0, words_width(word) + 26.0, 28.0);
+                    me.s.fill(b, 14.0, Rgba::BLACK.alpha(0.24));
+                    me.s.text(word, b, TextStyle::new(12.5, 600).center(), t.ink);
+                    cx = b.right() + 8.0;
+                }
+            });
+        }
+        let label = self.tr.get(if step == Step::Arrive { "wel.arrive.go" } else { "wel.sail.go" });
+        let bw = words_width(label) * 1.08 + 68.0;
+        line(self, 70.0, &mut |me, r| {
+            let b = RectF::new(r.x, r.y + 16.0, bw, 46.0);
+            if let Some(to) = step.away(-1) {
+                let back = me.tr.get("wel.back");
+                let a = RectF::new(b.right() + 10.0, b.y + 3.0, words_width(back) + 36.0, 40.0);
+                let heat = me.heat("back at sea", a);
+                me.s.fill(a, 20.0, t.ink.fade(0.12 * heat));
+                me.s.text(back, a, TextStyle::new(14.0, 600).center(), t.ink);
+                me.hit(a, Act::Step(to));
+            }
+            me.onward(b, label, step);
+        });
     }
 
     /// The island on a desk, as it is set now.

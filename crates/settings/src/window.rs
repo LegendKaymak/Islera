@@ -108,6 +108,8 @@ pub struct Settings {
     /// in seconds, and for which speed and bounce.
     play: Option<(Island, f32, (f32, f32))>,
     dt: f32,
+    /// Things may move.
+    alive: bool,
 }
 
 impl Default for Settings {
@@ -126,6 +128,7 @@ impl Default for Settings {
             down: None,
             play: None,
             dt: 0.0,
+            alive: false,
         }
     }
 }
@@ -152,7 +155,7 @@ impl Settings {
     }
 
     pub fn start_welcome(&mut self) {
-        self.welcome = Some(Step::Style);
+        self.welcome = Some(Step::Sail);
         self.focus = None;
         self.scroll = 0.0;
     }
@@ -170,14 +173,15 @@ impl Settings {
 
     /// `dt` seconds on. Returns whether anything still moves.
     pub fn step(&mut self, dt: f32, cfg: &Config, moving: bool) -> bool {
-        self.dt = if moving && cfg.motion.enabled { dt } else { 0.0 };
+        self.alive = moving && cfg.motion.enabled;
+        self.dt = if self.alive { dt } else { 0.0 };
         self.ease.step(dt, Feel::new(cfg.motion.speed * 1.25, 0.0), moving && cfg.motion.enabled)
     }
 
     /// The last picture has set something going: there has to be another.
     pub fn restless(&self) -> bool {
-        // The step that shows how the island moves never stops showing it.
-        self.ease.restless() || self.play.as_ref().is_some_and(|p| p.1 < PLAYS) || self.welcome == Some(Step::Pace)
+        // The sea never rests, nor does the step that shows how the island moves.
+        self.ease.restless() || self.play.as_ref().is_some_and(|p| p.1 < PLAYS) || self.welcome == Some(Step::Pace) || self.welcome.is_some() && self.alive
     }
 
     /// The rows that can be clicked now.
@@ -320,7 +324,9 @@ impl Settings {
             Key::Next | Key::Down => self.focus = Some(self.focus.map_or(0, |f| (f + 1) % n)),
             Key::Previous | Key::Up => self.focus = Some(self.focus.map_or(n - 1, |f| (f + n - 1) % n)),
             Key::Enter => {
-                let act = self.hits.get(self.focus?)?.act;
+                // The way on is the last there is in the welcome.
+                let at = self.focus.or(self.in_welcome().then_some(n - 1))?;
+                let act = self.hits.get(at)?.act;
                 return self.act(act, cfg);
             }
             Key::Left | Key::Right => {
@@ -1064,6 +1070,7 @@ mod tests {
             o.c.general.language = lang;
             o.s.start_welcome();
             o.draw();
+            o.click(Act::Step(Step::Style));
             assert_eq!(o.click(Act::Style(Style::Hyper)), Some(Change::Config));
             assert_eq!(o.c.island.style, Style::Hyper);
             o.click(Act::Step(Step::Color));
@@ -1089,7 +1096,20 @@ mod tests {
             let was = o.c.island.open_on_hover;
             o.click(Act::Toggle(2));
             assert_ne!(o.c.island.open_on_hover, was);
+            o.click(Act::Step(Step::Arrive));
             assert_eq!(o.click(Act::Run(Command::Done)), Some(Change::Run(Command::Done)));
+        }
+    }
+
+    #[test]
+    fn enter_alone_sails_through_the_whole_welcome() {
+        let mut o = Open::at(Page::General);
+        o.s.start_welcome();
+        for step in Step::ALL {
+            o.draw();
+            assert_eq!(o.s.welcome, Some(step));
+            let last = o.s.key(Key::Enter, &mut o.c);
+            assert_eq!(last == Some(Change::Run(Command::Done)), step == Step::Arrive);
         }
     }
 

@@ -113,22 +113,40 @@ fn the_dock_s_strip_changes_while_our_window_stands_before_the_taskbar() {
     let before = taskbar::kept_below(screen);
     let held = taskbar::hold(windows.seen, None, foot(58), DockEdge::Bottom);
     let kept = taskbar::kept_below(screen);
+    // As in the app: ours stands before Windows' taskbar while that is hidden.
+    struct Back(Option<HWND>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            if let Some(h) = self.0 {
+                let _ = unsafe { ShowWindow(h, SW_SHOWNA) };
+            }
+        }
+    }
+    let theirs = unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }.ok().filter(|h| unsafe { IsWindowVisible(*h) }.as_bool());
+    let _back = Back(theirs);
+    if let Some(h) = theirs {
+        let _ = unsafe { ShowWindow(h, SW_HIDE) };
+    }
+    let first = || {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).unwrap(), Some(&mut pid)) };
+        pid
+    };
     let (post, _news) = news();
     let host = Host::start(post).unwrap();
     host.stay_first();
+    let ours = first() == std::process::id();
     let held = taskbar::hold(windows.seen, held, foot(40), DockEdge::Bottom);
     std::thread::sleep(Duration::from_millis(500));
     let less = taskbar::kept_below(screen);
     // Ours is the first again.
-    let first = unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }.unwrap();
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(first, Some(&mut pid)) };
+    let still = first() == std::process::id();
     taskbar::hold(windows.seen, held, None, DockEdge::Bottom);
     drop(host);
     // Wine without a desktop keeps nothing free for anybody.
     if kept != before {
         assert_eq!(less, kept.map(|k| k - 18));
-        assert_eq!(pid, std::process::id());
+        assert!(ours && still, "{ours} {still}");
     }
 }
 

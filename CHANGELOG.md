@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.9.0
+
+- Setup is a short voyage now: one sets sail on a sea at night, the sky turns
+  lighter from stop to stop while a small boat with a sail in the chosen colour
+  moves along the horizon, and one arrives at an island at sunrise, with what
+  was chosen on the way. Enter alone leads through it.
+- Nothing of it moves when animations are off.
+
 ## 2.8.2
 
 - No empty strip under maximised windows any more: with the dock on, Windows
