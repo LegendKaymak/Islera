@@ -43,6 +43,8 @@ pub enum Told {
     Quiet,
     /// A game has ended: minutes, and pictures a second on average.
     Played(u32, Option<u32>),
+    /// A game kept the screen for itself, so the strip couldn't be seen.
+    Unseen,
     /// A newer version is there.
     Newer(String),
 }
@@ -60,7 +62,7 @@ impl Told {
             Told::BatteryLow | Told::BatteryFull => a.battery,
             Told::Drive(..) => a.drives,
             Told::Internet(_) => a.internet,
-            Told::Strip(_) | Told::Shot(_) | Told::Made(_) | Told::Version(_) | Told::Quiet | Told::Played(..) | Told::Newer(_) => true,
+            Told::Strip(_) | Told::Shot(_) | Told::Made(_) | Told::Version(_) | Told::Quiet | Told::Played(..) | Told::Unseen | Told::Newer(_) => true,
         }
     }
 
@@ -74,6 +76,7 @@ impl Told {
             Told::Quiet => 3_400,
             Told::Newer(_) => 4_000,
             Told::Played(..) => 5_000,
+            Told::Unseen => 7_000,
             _ => Peek::Told.stays_ms(),
         }
     }
@@ -82,6 +85,7 @@ impl Told {
     pub fn width(&self) -> f32 {
         match self {
             Told::Quiet => 318.0,
+            Told::Unseen => 356.0,
             Told::Newer(_) => 288.0,
             Told::Played(..) => 272.0,
             _ => 240.0,

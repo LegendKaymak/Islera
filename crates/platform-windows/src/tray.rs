@@ -16,10 +16,9 @@ use crate::window::WM_APP_TRAY;
 pub struct Tray(Handle);
 
 impl Tray {
+    /// Not there before `add`.
     pub fn new(h: Handle) -> Self {
-        let t = Self(h);
-        t.add();
-        t
+        Self(h)
     }
 
     fn data(&self) -> NOTIFYICONDATAW {

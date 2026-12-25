@@ -77,11 +77,18 @@ pub fn covers(r: RectI, screen: RectI, class: &str, zoomed: bool, framed: bool) 
     all && !SHELL.contains(&class) && (!zoomed || !framed)
 }
 
+/// Whether a game has the screen for itself ("exclusive fullscreen"). Windows
+/// shows no other window then, and trying to be seen can only disturb it.
+pub fn alone() -> bool {
+    // SAFETY: a plain query.
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
+}
+
 /// Whether a fullscreen app holds `screen` now.
 pub fn fullscreen(screen: RectI) -> bool {
     // SAFETY: plain queries on a window that may go away; they then fail.
     unsafe {
-        if SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN) {
+        if alone() {
             return true;
         }
         let h = GetForegroundWindow();
@@ -105,9 +112,7 @@ pub fn game_in_front(own: &[String]) -> (u32, Option<String>, bool) {
         h
     };
     let program = crate::taskbar::program_of(pid);
-    // SAFETY: a plain query.
-    let alone = unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN);
-    let listed = alone || program.as_deref().is_some_and(windows_lists);
+    let listed = alone() || program.as_deref().is_some_and(windows_lists);
     let class = class_of(h);
     let game = game::is_game(Filling { program: program.as_deref(), class: &class, listed }, own);
     (pid, program, game)

@@ -13,8 +13,8 @@ use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegDeleteValueW, RegGetValueW,
     RegOpenKeyExW, RegSetValueExW,
 };
-use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount64};
-use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess, GetProcessTimes, ReleaseMutex, WaitForSingleObject};
+use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime, GetTickCount64};
+use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, ReleaseMutex, WaitForSingleObject};
 use windows::Win32::System::WinRT::{CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::Shell::ShellExecuteW;
@@ -254,6 +254,22 @@ pub fn main_thread() -> Result<MainThread> {
         let _ = windows::Win32::System::Ole::OleInitialize(None);
         let how = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
         Ok(MainThread(CreateDispatcherQueueController(how)?))
+    }
+}
+
+/// How long Explorer has run: since signing in, as a rule.
+pub fn signed_in_ms() -> Option<u64> {
+    let mut pid = 0;
+    // SAFETY: plain queries; the handle is closed here.
+    unsafe {
+        GetWindowThreadProcessId(crate::taskbar::main_tray()?, Some(&mut pid));
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut began, mut a, mut b, mut c): (FILETIME, FILETIME, FILETIME, FILETIME) = Default::default();
+        let known = GetProcessTimes(p, &mut began, &mut a, &mut b, &mut c);
+        let _ = CloseHandle(p);
+        known.ok()?;
+        let of = |f: FILETIME| u64::from(f.dwHighDateTime) << 32 | u64::from(f.dwLowDateTime);
+        Some(of(GetSystemTimeAsFileTime()).saturating_sub(of(began)) / 10_000)
     }
 }
 

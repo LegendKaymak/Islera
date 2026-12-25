@@ -338,9 +338,9 @@ fn played(minutes: u32, fps: Option<u32>, tr: Tr) -> String {
 /// The strip's parts, with the room each takes whatever its number.
 const STRIP: [f32; 4] = [124.0, 64.0, 66.0, 68.0];
 
-fn strip_width(cfg: &Config) -> f32 {
+fn strip_width(model: &Model, cfg: &Config) -> f32 {
     let c = &cfg.strip;
-    let on = [c.fps, c.cpu, c.gpu, c.memory];
+    let on = [c.fps && !model.frames.as_ref().is_some_and(|f| f.uncounted), c.cpu, c.gpu, c.memory];
     let w: f32 = STRIP.iter().zip(on).filter(|(_, on)| *on).map(|(w, _)| w).sum();
     w.max(60.0) + 24.0
 }
@@ -353,7 +353,7 @@ pub fn size(face: Face, m: &Model, cfg: &Config) -> (f32, f32) {
     match face {
         Face::Line => LINE,
         Face::Closed => (closed_width(m, cfg), CLOSED_H),
-        Face::Strip => (strip_width(cfg), 26.0),
+        Face::Strip => (strip_width(m, cfg), 26.0),
         Face::Peek(Peek::Volume) => LEVEL,
         Face::Peek(Peek::Told) if matches!(m.told, Told::Brightness(_)) => LEVEL,
         Face::Peek(Peek::Told) if m.told.small() => (m.told.width(), 38.0),
@@ -628,7 +628,7 @@ impl Look<'_> {
         let (ink, dim) = (Rgba::WHITE, Rgba::WHITE.alpha(0.6));
         let mut x = r.x + 12.0;
         let small = TextStyle::new(10.0, 600);
-        if c.fps {
+        if c.fps && !self.model.frames.as_ref().is_some_and(|f| f.uncounted) {
             let f = self.model.frames.as_ref();
             let now = f.and_then(|f| f.now);
             let color = Rgba::rgb(match now {
@@ -968,7 +968,7 @@ impl Look<'_> {
                 label(s, self.tr.get("told.strip"));
                 self.knob(r, k, s);
             }
-            Told::Shot(_) | Told::Made(_) | Told::Version(_) | Told::Newer(_) | Told::Quiet | Told::Played(..) => {
+            Told::Shot(_) | Told::Made(_) | Told::Version(_) | Told::Newer(_) | Told::Quiet | Told::Played(..) | Told::Unseen => {
                 let word = |k: &'static str| self.tr.get(k).to_string();
                 let (icon, said, name) = match &self.model.told {
                     Told::Shot(name) => (Icon::Camera, word("told.shot"), name.clone()),
@@ -976,6 +976,7 @@ impl Look<'_> {
                     Told::Newer(name) => (Icon::Spark, format!("Islera {name}"), word("told.newer")),
                     Told::Quiet => (Icon::Game, word("ctl.gaming"), if self.cfg.general.hotkey { word("told.quiet") } else { String::new() }),
                     Told::Played(minutes, fps) => (Icon::Game, word("told.played"), played(*minutes, *fps, self.tr)),
+                    Told::Unseen => (Icon::Game, word("told.strip"), word("told.unseen")),
                     Told::Made(name) => (Icon::Check, word("told.made"), name.clone()),
                     _ => return,
                 };

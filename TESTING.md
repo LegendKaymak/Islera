@@ -1,6 +1,6 @@
 # Test
 
-## Islera 2.7.0
+## Islera 2.7.1
 
 Durum (24 Aralık 2026):
 
@@ -15,7 +15,7 @@ Durum (24 Aralık 2026):
 
 Bellek, Intel UHD ve NVIDIA ekran kartlı bir dizüstünde (Windows 11 yapı 26300, 1920x1080, %125) ölçüldü; sayılar Görev Yöneticisi'nin gösterdiğidir. 2.6.1: 260 MB. 2.7.0: Dock ile dururken bir dakika sonra 11 MB, on dakika sonra 21–36 MB; yalnız ada bir dakika sonra 2 MB; ada, Başlat ve Ayarlar açılırken 45–90 MB. Ayrıca 2.6.1'den beri her sürüm GitHub'ın Windows Server 2025 (yapı 26100) makinesinde açılıp deneniyor (packaging/windows/try.ps1).
 
-- 2.0.1 ya da başka bir eski sürüm çalışırken yeni `islera.exe`'ye çift tıkla. Eskisi kapanmalı, görev çubuğu bir an görünüp yine gizlenmeli, ada "Islera 2.7.0 · Yeni sürüm" demeli.
+- 2.0.1 ya da başka bir eski sürüm çalışırken yeni `islera.exe`'ye çift tıkla. Eskisi kapanmalı, görev çubuğu bir an görünüp yine gizlenmeli, ada "Islera 2.7.1 · Yeni sürüm" demeli.
 - Görev çubuğu gizliyken Discord, Steam gibi uygulamaların simgeleri Dock'ta ya da okun arkasında olmalı. Sol, sağ ve çift tık uygulamanın kendi işini yapmalı; uygulama kapanınca simgesi gitmeli.
 - Görev çubuğu gizliyken tarayıcıda büyük bir dosya indir: Dock'taki simgesinde çubuk ilerlemeli, bitince yeşil onay işareti çıkmalı. Islera'dan önce açılmış uygulamalarda bunun için uygulamayı bir kez yeniden başlatmak gerekebilir.
 - Islera'dan çıkınca (Dock menüsü > Islera'yı kapat) görev çubuğu ve simgelerin hepsi geri gelmeli.
@@ -194,8 +194,10 @@ ayarlar ve bildirim düğmeleri ile konum henüz denenmedi.
 
 ## Ek kontroller
 
-- Ayarlar > Hakkında ekranında Türkçe ve İngilizce sürüm bilgisinin 2.7.0 olduğunu kontrol et. Windows dosya özelliklerinde sayısal ürün sürümü 2.7.0.0 olmalı.
+- Ayarlar > Hakkında ekranında Türkçe ve İngilizce sürüm bilgisinin 2.7.1 olduğunu kontrol et. Windows dosya özelliklerinde sayısal ürün sürümü 2.7.1.0 olmalı.
 
 - Altı dosya ekleyip rafı kaydır. Ses değişmemeli. Dar görünümde Notlar ve açık temada medya düğmesini kontrol et.
 - Dock simgelerini sürükle, sabitle ve yeniden başlat. Sağ tıkla yeni pencere aç, kaydedilmemiş dosyada kapatmayı iptal et. İki farklı DPI ekranında üç kenarı, üzerine gelmeyi, tam ekranı ve otomatik gizlemeyi dene.
 - Raf doluyken açılışı ve ilk Raf ziyaretini dene. Sabit masaüstünde bir dakika bekle, islera.log içinde açılış, işlemci ve bellek satırlarını incele. Ayar aktarımından sonra sabitlemeler yerel kalmalı ve görev çubuğu görünmeli.
+
+Valorant'ta elle denenecek: "Tam Ekran"da Islera hiç görünmemeli, oyundan çıkınca "Pencereli Tam Ekran modunda görünür" demeli; "Pencereli Tam Ekran"da CPU/GPU/RAM şeridi görünmeli.

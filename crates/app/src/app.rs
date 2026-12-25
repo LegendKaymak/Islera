@@ -17,14 +17,14 @@ use hdx_core::update::{Release, State as Latest};
 use hdx_core::wallpapers::Pick;
 use hdx_core::{RectF, RectI};
 use hdx_island::{
-    Answer, Arrange, Battery, Do, Effect, Frame, Island, Key as IslandKey, Kind, Lock, Logo, Lyrics, Menu, MenuAt, MenuEffect, MenuFacts, MenuOf, Model, Peek, Process, Shelved,
-    StartEffect, Status, Switch, Told, Volume, Wall, find_in,
+    Answer, Arrange, Battery, Do, Effect, Frame, Frames, Island, Key as IslandKey, Kind, Lock, Logo, Lyrics, Menu, MenuAt, MenuEffect, MenuFacts, MenuOf, Model, Peek, Process,
+    Shelved, StartEffect, Status, Switch, Told, Volume, Wall, find_in,
 };
 use hdx_platform_windows::audio::Audio;
 use hdx_platform_windows::desktop::{self, Display};
 use hdx_platform_windows::finder::{self, Thing, What};
 use hdx_platform_windows::frames::Counter;
-use hdx_platform_windows::graphics::{Canvas, Glass, Graphics, How};
+use hdx_platform_windows::graphics::{self, Canvas, Glass, Graphics, How};
 use hdx_platform_windows::liquid::{self, Liquid};
 use hdx_platform_windows::log::Work;
 use hdx_platform_windows::media::MediaService;
@@ -80,6 +80,8 @@ const REST_MS: u64 = 6_000;
 const SHOT_AFTER_MS: u64 = 350;
 /// While the window in front is dragged, looked at no more often than this.
 const MOVED_MS: u64 = 120;
+/// How often it is looked whether a game took the screen for itself.
+const FULL_MS: u64 = 1_500;
 
 /// Between two looks at the screen behind liquid glass.
 const LIQUID_MS: u64 = 40;
@@ -154,6 +156,16 @@ struct App {
     rest_at: Option<u64>,
     /// The window in front moves: when to look where it stands now.
     moved_at: Option<u64>,
+    /// A game is in front; it has the screen for itself; and when to look at
+    /// that again.
+    playing: bool,
+    alone: bool,
+    full_at: Option<u64>,
+    /// Nothing of ours hides from pictures of the screen, see `settle`.
+    clear: bool,
+    /// Games that couldn't show the strip: each is spoken of once, after it.
+    unseen: Vec<String>,
+    say_unseen: bool,
     /// Explorer's taskbar window: another one means that it started anew.
     shell: isize,
     /// The keyboard's volume keys are ours, so that only the island shows
@@ -285,15 +297,16 @@ pub fn main() {
         Err(_) => std::process::exit(1),
     };
     let started = Instant::now();
+    graphics::ahead();
     let dir = system::data_dir();
     log::open(&dir);
     if after {
         log::write("another version ran; it has made room");
     }
     log::write(&format!("Islera {} on Windows build {}", env!("CARGO_PKG_VERSION"), system::windows_build()));
-    // Windows' taskbar comes back first if a run before left it away.
-    taskbar::recover_at_startup();
     if let Err(e) = run(dir, wants_settings, started) {
+        // One left away by a run before must not stay so.
+        taskbar::recover_at_startup();
         log::write(&format!("could not start: {e}"));
         let tr = Tr::new(Default::default(), &system::locale());
         dialogs::warn(None, &format!("{}\n\n{e}", tr.get("err.graphics")));
@@ -320,6 +333,8 @@ fn run(dir: PathBuf, wants_settings: bool, started: Instant) -> Result<()> {
     let _thread = system::main_thread()?;
     let pump = Pump::default();
     let mut app = App::new(dir)?;
+    let made = started.elapsed().as_millis();
+    let mut first = true;
     app.trace = std::env::args().any(|a| a == "--trace").then(|| system::own_usage().own);
     if !app.cfg.general.welcomed {
         app.welcome();
@@ -334,8 +349,6 @@ fn run(dir: PathBuf, wants_settings: bool, started: Instant) -> Result<()> {
         }
         app.change(|c| c.general.version = own.into());
     }
-    log::write(&format!("ready after {} ms, {} MB in use", started.elapsed().as_millis(), system::own_usage().memory >> 20));
-
     while pump.run() && !app.over {
         while let Some((from, e)) = window::next_event() {
             app.event(from, e);
@@ -353,6 +366,17 @@ fn run(dir: PathBuf, wants_settings: bool, started: Instant) -> Result<()> {
         app.trace("tick");
         let next = app.draw();
         app.trace("draw");
+        if std::mem::take(&mut first) {
+            let seen = started.elapsed().as_millis();
+            app.finish_start();
+            let shell = system::signed_in_ms().map_or(String::new(), |ms| format!(", {:.1} s after Explorer", ms as f32 / 1000.0));
+            log::write(&format!(
+                "ready after {seen} ms ({made} to build), complete after {} ms{shell}, {} MB in use",
+                started.elapsed().as_millis(),
+                system::own_usage().memory >> 20
+            ));
+            continue;
+        }
         match next {
             Some(next) => pump.wait_frame((next.as_micros() as u64).min(app.wake_in().saturating_mul(1_000))),
             None => pump.wait(app.wake_in()),
@@ -387,7 +411,6 @@ impl App {
         let canvas = Canvas::new(&graphics, windows.seen, (1, 1), Work::Island)?;
         let (post, news) = Post::new(windows.felt);
         let found = Found { system: desktop::accent(), ..Default::default() };
-        let audio = Audio::new(post.clone()).inspect_err(|e| log::write(&format!("audio: {e}"))).ok();
         let display = desktop::display(false).unwrap_or(Display { rect: RectI { left: 0, top: 0, right: 1920, bottom: 1080 }, scale: 1.0 });
         let mut app = Self {
             theme: resolve(&cfg.appearance, &found),
@@ -422,6 +445,12 @@ impl App {
             programs_at: Some(system::now() + PROGRAMS_MS),
             rest_at: Some(system::now() + 2 * REST_MS),
             moved_at: None,
+            playing: false,
+            alone: false,
+            full_at: None,
+            clear: false,
+            unseen: Vec::new(),
+            say_unseen: false,
             shell: corner::shell(),
             volume_keys: Some(false),
             walls_ahead: HashSet::new(),
@@ -457,7 +486,7 @@ impl App {
             next_look: 0,
             art: None,
             media: MediaService::start(post.clone()),
-            audio,
+            audio: None,
             tray: Tray::new(windows.felt),
             post,
             news,
@@ -488,18 +517,31 @@ impl App {
         app.read_windows();
         app.model.battery = battery();
         app.model.walls.section = app.cfg.wallpapers.section;
-        app.model.volume = app.volume();
         app.apply(None);
         window::watch_power(app.windows.felt);
         if !window::set_strip_key(app.windows.felt) {
             log::write("Ctrl+Alt+F is taken by another program");
         }
-        drops::accept(app.windows.felt, app.post.clone());
-        app.load_shelf();
         if matches!(loaded, Loaded::Recovered(_)) {
             dialogs::warn(None, tr.get("err.config"));
         }
         Ok(app)
+    }
+
+    /// What can wait until the island and the dock are to be seen: right after
+    /// signing in Explorer and the sound take their time to answer.
+    fn finish_start(&mut self) {
+        // Windows' taskbar, left away by a run before: the dock has taken it
+        // over, or it comes back now.
+        if self.dock.is_none() || !self.cfg.dock.hide_taskbar {
+            taskbar::recover_at_startup();
+        }
+        self.tray.add();
+        self.audio = Audio::new(self.post.clone()).inspect_err(|e| log::write(&format!("audio: {e}"))).ok();
+        self.model.volume = self.volume();
+        drops::accept(self.windows.felt, self.post.clone());
+        self.load_shelf();
+        self.touched = true;
     }
 
     fn volume(&self) -> Option<Volume> {
@@ -598,7 +640,7 @@ impl App {
         a.blur &= self.glass && self.cfg.performance.allows_blur();
         let bent = a.blur && a.theme == ThemeId::LiquidGlass;
         // It costs a look at the screen again and again.
-        let may = bent && self.cfg.performance.allows_meter();
+        let may = bent && !self.clear && self.cfg.performance.allows_meter();
         let works = liquid::hide_from_capture(self.windows.seen, may)
             && self.dock.as_ref().is_none_or(|d| d.bend(may))
             && self.start.as_ref().is_none_or(|s| s.bend(may))
@@ -644,11 +686,31 @@ impl App {
         // Game mode hides the island; what a game itself brings still comes.
         let strip = &self.cfg.strip;
         let wanted = full && self.cfg.island.enabled && strip.on && (strip.fps || strip.measures());
-        let (pid, _, game) = if wanted { desktop::game_in_front(&strip.games) } else { Default::default() };
+        let (pid, program, game) = if wanted { desktop::game_in_front(&strip.games) } else { Default::default() };
         let now = system::now();
-        if game != self.model.frames.is_some() {
-            self.model.frames = game.then(Default::default);
+        // Where Windows shows nobody else, nothing of ours may even try.
+        let alone = full && desktop::alone();
+        let guarded = program.as_deref().is_some_and(game::is_guarded);
+        let counts = strip.fps && !guarded;
+        let over = game && !alone && (counts || strip.measures());
+        if alone != self.alone || over != self.model.frames.is_some() {
+            if game {
+                let how = if alone { "has the screen for itself, staying out of its way" } else { "under the strip" };
+                log::write(&format!("game: {} {how}", game::name_of(program.as_deref().unwrap_or("?"))));
+            }
+            self.alone = alone;
+            self.model.frames = over.then(|| Frames { uncounted: !counts, ..Default::default() });
             self.island.close();
+        }
+        if alone && game {
+            let name = game::name_of(program.as_deref().unwrap_or_default());
+            if !self.unseen.contains(&name) {
+                self.unseen.push(name);
+                self.say_unseen = true;
+            }
+        }
+        if game != self.playing {
+            self.playing = game;
             if let Some(p) = self.played.as_mut().filter(|_| !game) {
                 p.rests(now);
                 self.played_at = Some(now + PLAYED_MS.0);
@@ -663,8 +725,21 @@ impl App {
                 p.goes_on(now);
             }
         }
-        if (game && strip.fps) != self.counter.is_some() {
-            self.counter = (game && strip.fps).then(|| Counter::start(self.post.clone(), self.display.rect));
+        let counts = over && counts;
+        if counts != self.counter.is_some() {
+            self.counter = counts.then(|| Counter::start(self.post.clone(), self.display.rect));
+        }
+        // A game changes how it holds the screen without a word to anyone.
+        self.full_at = (game || alone).then_some(now + FULL_MS);
+        if !full && std::mem::take(&mut self.say_unseen) {
+            self.tell(Told::Unseen);
+        }
+        // Windows that hide from pictures of the screen are what a game's
+        // guard looks for; nobody sees the glass now.
+        let clear = game || alone || self.fullscreen;
+        if clear != self.clear {
+            self.clear = clear;
+            self.look();
         }
     }
 
@@ -695,7 +770,7 @@ impl App {
     }
 
     fn hidden(&self) -> bool {
-        self.dark.0 || self.dark.1 || self.model.frames.is_none() && (!self.cfg.island.enabled || self.cfg.performance.gaming_mode || self.fullscreen)
+        self.dark.0 || self.dark.1 || self.alone || self.model.frames.is_none() && (!self.cfg.island.enabled || self.cfg.performance.gaming_mode || self.fullscreen)
     }
 
     // ---- What comes in ---------------------------------------------------
@@ -1008,6 +1083,9 @@ impl App {
     fn stand_over(&mut self) {
         self.moved_at = None;
         self.settle();
+        if self.alone {
+            return;
+        }
         if let Some(d) = &self.dock {
             d.raise();
         }
@@ -2305,6 +2383,8 @@ impl App {
                 self.save_at = Some(now + SAVE_AFTER_MS);
             }
             if bar == Bar::GivenUp {
+                // Also one that a run before had left away.
+                taskbar::recover_at_startup();
                 dialogs::warn(None, self.tr.get("dock.failure"));
             }
             // Nobody sees which windows are open while something covers it.
@@ -2345,6 +2425,12 @@ impl App {
         }
         if self.moved_at.is_some_and(|at| now >= at) {
             self.stand_over();
+        }
+        if self.full_at.is_some_and(|at| now >= at) {
+            self.full_at = Some(now + FULL_MS);
+            if desktop::alone() != self.alone {
+                self.stand_over();
+            }
         }
         self.share_volume_keys();
         osd::look();
@@ -2545,7 +2631,7 @@ impl App {
     fn look_after_game(&mut self, now: u64) {
         self.played_at = None;
         let Some(p) = &self.played else { return };
-        if self.model.frames.is_some() {
+        if self.playing {
             return;
         }
         if p.pid != 0 && desktop::runs(p.pid) {
@@ -2576,6 +2662,7 @@ impl App {
         }
         for at in [
             self.moved_at,
+            self.full_at,
             self.update_at,
             self.tidy_at,
             self.quiet_at,

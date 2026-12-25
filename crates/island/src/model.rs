@@ -182,6 +182,8 @@ pub struct Frames {
     pub now: Option<f32>,
     /// The last seconds, the newest at the end.
     pub past: VecDeque<f32>,
+    /// Nobody counts here; there is no place for them then.
+    pub uncounted: bool,
 }
 
 impl Frames {

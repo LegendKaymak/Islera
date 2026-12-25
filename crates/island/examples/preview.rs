@@ -170,6 +170,7 @@ fn main() {
         ("made", Told::Made("görüntü 1.jpg".into())),
         ("quiet", Told::Quiet),
         ("played", Told::Played(72, Some(141))),
+        ("unseen", Told::Unseen),
         ("newer", Told::Newer("2.7.0".into())),
     ] {
         let mut m = model.clone();
@@ -180,6 +181,9 @@ fn main() {
     }
     let mut game = model.clone();
     game.frames = Some(hdx_island::Frames { now: Some(92.0), ..Default::default() });
+    let mut guarded = game.clone();
+    guarded.frames = Some(hdx_island::Frames { uncounted: true, ..Default::default() });
+    shot("game-strip-uncounted", &mut Island::default(), &guarded, &cfg, tr);
     shot("game-strip", &mut Island::default(), &game, &cfg, tr);
     let at = hdx_core::lists::minute(&model.moment);
     let task = |text: &str, due: Option<i64>, done| hdx_core::lists::Task { text: text.into(), due, done, told: false };

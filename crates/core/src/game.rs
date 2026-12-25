@@ -55,6 +55,15 @@ const HOMES: [&str; 13] = [
     "\\oyunlar\\",
 ];
 
+/// Games whose guard is strict about whatever else looks at the screen: their
+/// pictures aren't counted.
+const GUARDED: [&str; 1] = ["\\riot games\\"];
+
+pub fn is_guarded(program: &str) -> bool {
+    let path = program.to_lowercase();
+    GUARDED.iter().any(|g| path.contains(g))
+}
+
 /// Windows as game engines name them.
 const ENGINES: [&str; 13] = [
     "unrealwindow",
@@ -163,6 +172,12 @@ mod tests {
         assert!(is(Filling { class: "GLFW30", ..at(r"C:\Program Files\Java\bin\javaw.exe") }));
         assert!(is(Filling { listed: true, ..at(r"C:\x\y.exe") }));
         assert!(is(Filling::default()), "its guard lets nobody ask");
+    }
+
+    #[test]
+    fn a_strict_guard_is_known_by_its_folder() {
+        assert!(is_guarded(r"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe"));
+        assert!(!is_guarded(r"D:\SteamLibrary\steamapps\common\Hades\Hades.exe"));
     }
 
     #[test]

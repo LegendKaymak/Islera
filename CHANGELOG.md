@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.7.1
+
+- A game that has the screen for itself ("Fullscreen", as Valorant is set by
+  default) is left alone: no window is raised over it, its pictures aren't
+  counted and the glass doesn't look at the screen. Windows shows nobody else
+  there anyway; after the game the island says that the strip needs "Windowed
+  Fullscreen".
+- During any game none of our windows hides from pictures of the screen: that
+  is what anti-cheats look for.
+- In Riot's games the strip shows processor, graphics card and memory, no FPS.
+- Starts faster after signing in: the graphics device is made on the side, and
+  sound, the tray icon and the shelf wait until the island is to be seen.
+- `islera.log` names the game and how it holds the screen, and says how long
+  each part of the start took.
+
 ## 2.7.0
 
 Memory, measured on a laptop with an Intel and an NVIDIA chip (what Windows'

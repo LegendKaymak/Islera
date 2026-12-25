@@ -10,6 +10,9 @@
 //! └── content   (one Direct2D surface: the scene)
 //! ```
 
+use std::sync::{Mutex, PoisonError};
+use std::thread::JoinHandle;
+
 use hdx_core::RectF;
 use hdx_renderer::path::Shape;
 use hdx_renderer::{Images, Path, Scene};
@@ -96,10 +99,26 @@ fn best_device() -> Result<ID3D11Device> {
         })
 }
 
+/// The first device, made while the main thread does something else: after
+/// signing in its driver comes from a cold disk.
+static AHEAD: Mutex<Option<JoinHandle<Result<ID3D11Device>>>> = Mutex::new(None);
+
+pub fn ahead() {
+    let made = std::thread::Builder::new().name("graphics".into()).spawn(|| {
+        let d = best_device();
+        // SAFETY: a plain call; the factory is shared, so this only has its
+        // library read already.
+        let _ = unsafe { DWriteCreateFactory::<IDWriteFactory>(DWRITE_FACTORY_TYPE_SHARED) };
+        d
+    });
+    *AHEAD.lock().unwrap_or_else(PoisonError::into_inner) = made.ok();
+}
+
 impl Graphics {
     /// Needs `system::main_thread` on this thread.
     pub fn new() -> Result<Self> {
-        Self::over(best_device()?)
+        let ahead = AHEAD.lock().unwrap_or_else(PoisonError::into_inner).take();
+        Self::over(ahead.and_then(|a| a.join().ok()?.ok()).map_or_else(best_device, Ok)?)
     }
 
     /// The same over a device that is there already.
