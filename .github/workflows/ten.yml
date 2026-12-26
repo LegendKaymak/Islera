@@ -1,0 +1,25 @@
+name: ten
+on: { push: { branches: [probe] } }
+permissions: { contents: write }
+concurrency: { group: ten, cancel-in-progress: true }
+jobs:
+  ten:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' | Select-Object ProductName, CurrentBuild, DisplayVersion | Format-List
+          foreach ($f in 'SegoeUIVF.ttf','SegoeIcons.ttf','segmdl2.ttf','segoeui.ttf','seguisb.ttf') { "$f $(Test-Path C:\Windows\Fonts\$f)" }
+      - shell: pwsh
+        run: packaging/windows/try.ps1
+      - if: ${{ !cancelled() }}
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          Set-Location trial
+          git init -q -b trial-10
+          git add -A
+          git -c user.name=$env:GITHUB_REPOSITORY_OWNER -c user.email="$env:GITHUB_REPOSITORY_OWNER_ID+$env:GITHUB_REPOSITORY_OWNER@users.noreply.github.com" commit -qm "Trial"
+          git push -qf "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" trial-10
