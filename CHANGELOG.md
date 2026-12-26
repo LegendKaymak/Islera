@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.1
+
+- What is seen before setup is a sunrise over the Earth now, without the boat and
+  the island: cities shine in the night, the edge of the air begins to glow, and
+  the sun comes up in the middle and lights sea, land and clouds.
+
 ## 2.9.0
 
 - Something is seen once before setup: a small boat sails out of the night to an
