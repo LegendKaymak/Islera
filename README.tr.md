@@ -5,7 +5,7 @@ Geliştirici: Legend Kaymak. [English](README.md)
 
 ![Açık ada, medya](docs/pictures/open-media.png)
 
-> **2.9.2 önizleme sürümü.** Linux’ta çapraz derlendi; Windows’a özel testler Wine’da çalıştırıldı, gerçek Windows’ta canlı kullanım doğrulanmadı. Görseller projenin örnek verilerle çizdiği önizlemelerdir. [Test notları](TESTING.md)
+> **2.9.3 önizleme sürümü.** Linux’ta çapraz derlendi; Windows’a özel testler Wine’da çalıştırıldı, gerçek Windows’ta canlı kullanım doğrulanmadı. Görseller projenin örnek verilerle çizdiği önizlemelerdir. [Test notları](TESTING.md)
 
 ## Neler yapar
 

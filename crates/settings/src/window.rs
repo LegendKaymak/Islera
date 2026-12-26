@@ -1143,7 +1143,7 @@ mod tests {
             let r = o.s.hits[0].rect;
             assert!(r.x >= 0.0 && r.right() <= WINDOW.0 && r.bottom() <= WINDOW.1);
             assert_eq!(o.s.key(Key::Enter, &mut o.c), Some(Change::Look));
-            for _ in 0..110 {
+            for _ in 0..135 {
                 o.s.step(1.0 / 60.0, &o.c, true);
                 o.draw();
             }

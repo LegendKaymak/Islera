@@ -18,6 +18,8 @@ const STARS: u32 = 130;
 const EARTH: f32 = 980.0;
 /// The sun's.
 const SUN: f32 = 33.0;
+/// How far the sun draws back before it flies.
+const DIP: f32 = 17.0;
 
 fn mix(a: f32, b: f32, k: f32) -> f32 {
     a + (b - a) * k
@@ -47,9 +49,9 @@ const LAST: f32 = 4.2;
 const BUTTON: f32 = 5.2;
 /// How it gives way to the steps, in seconds: the sun has reached their mark and
 /// they begin to open, they are open, all is over.
-const OPENS: f32 = 0.8;
-const OPENED: f32 = 1.5;
-const LEAVES: f32 = 1.6;
+const OPENS: f32 = 0.94;
+const OPENED: f32 = 1.7;
+const LEAVES: f32 = 2.0;
 
 /// How far it has come.
 #[derive(Clone, Copy, Debug, Default)]
@@ -88,11 +90,26 @@ impl Intro {
 
     /// How far the Earth has sunk away, and the sun has flown, 0 to 1.
     fn sunk(&self) -> f32 {
-        smooth(0.0, 1.15, self.gone.unwrap_or(0.0))
+        smooth(0.05, 1.45, self.gone.unwrap_or(0.0))
     }
 
     fn flown(&self) -> f32 {
-        smooth(0.04, OPENS + 0.04, self.gone.unwrap_or(0.0))
+        smooth(0.17, OPENS + 0.03, self.gone.unwrap_or(0.0))
+    }
+
+    /// Before it flies the sun draws back a little, as one does for a leap.
+    fn dip(&self) -> f32 {
+        ((self.gone.unwrap_or(0.0) / 0.36).clamp(0.0, 1.0) * TAU / 2.0).sin()
+    }
+
+    /// The same, `ago` seconds earlier on the way out.
+    fn before(&self, ago: f32) -> Self {
+        Self { gone: self.gone.map(|g| g - ago), ..*self }
+    }
+
+    /// How fast everything falls behind, 1 at the fastest.
+    fn rush(&self) -> f32 {
+        ((self.sunk() - self.before(0.03).sunk()) / 0.0321).clamp(0.0, 1.0)
     }
 
     /// How high the Earth's edge stands, and the sun, as long as nobody leaves.
@@ -216,24 +233,90 @@ impl Draw<'_> {
             return;
         }
         let dot = self.dot();
-        let k = ((gone - OPENS) / (OPENED - OPENS)).clamp(0.0, 1.0);
-        let k = k * k * (3.0 - 2.0 * k);
         // As far as the corner that is furthest from the dot.
-        let r = mix(4.0, (WINDOW.0 - dot.0).hypot(WINDOW.1 - dot.1) + 8.0, k);
-        let eye = RectF::new(dot.0 - r, dot.1 - r, 2.0 * r, 2.0 * r);
-        self.s.push(eye, r, 1.0);
+        let all = (WINDOW.0 - dot.0).hypot(WINDOW.1 - dot.1) + 8.0;
+        let ring = |r: f32| RectF::new(dot.0 - r, dot.1 - r, 2.0 * r, 2.0 * r);
+        let k = smooth(OPENS, OPENED, gone);
+        let r = mix(4.0, all, k);
+        self.s.push(ring(r), r, 1.0);
+        self.s.fill(ring(r), 0.0, self.t.tint);
+        // The steps come from a little nearer and swing into their place.
+        let since = gone - OPENS;
+        let from = self.s.cmds.len();
         self.welcome(step);
+        self.s.zoom(from, 1.0 + 0.09 * (-5.4 * since).exp() * (8.5 * since).cos(), dot.0, dot.1);
         self.s.pop();
-        // Its edge is light that runs out over the window.
-        let shine = (1.0 - k).powf(0.8);
-        let color = Rgba::rgb(0xFFE3B8).mix(self.t.accent, smooth(0.0, 0.5, k));
-        for i in 0..18_u32 {
-            let far = i as f32 / 17.0;
-            let (wide, much) = (2.2 + 62.0 * far * far, if i == 0 { 0.85 } else { 0.05 * (1.0 - 0.6 * far) });
-            let r = r + wide / 2.0;
-            self.s.stroke(RectF::new(dot.0 - r, dot.1 - r, 2.0 * r, 2.0 * r), r, wide, color.alpha(much * shine));
-        }
+        self.opening(gone, k, r, all);
         self.sun_flies(at);
+    }
+
+    /// The light in which the steps open: its edge, an echo that follows over
+    /// what is there already, and what springs from the dot.
+    fn opening(&mut self, gone: f32, k: f32, r: f32, all: f32) {
+        let (dot, accent) = (self.dot(), self.t.accent);
+        let ring = |r: f32| RectF::new(dot.0 - r, dot.1 - r, 2.0 * r, 2.0 * r);
+        let gold = Rgba::rgb(0xFFDFA8);
+        // Gold on one side and the chosen colour on the other.
+        let across = |r: f32, much: f32| Paint::Linear {
+            from: (dot.0 + r * 0.95, dot.1),
+            to: (dot.0 + r * 0.1, dot.1 + r),
+            a: gold.mix(accent, 0.75 * k).alpha(much),
+            b: accent.mix(gold, 0.35 * (1.0 - k)).alpha(much),
+        };
+        let shine = (1.0 - k).powf(0.7);
+        for i in 0..22_u32 {
+            let far = i as f32 / 21.0;
+            let wide = 2.0 + 88.0 * far * far;
+            let r = r + wide / 2.0;
+            self.s.stroke(ring(r), r, wide, across(r, 0.055 * (1.0 - 0.6 * far) * shine));
+        }
+        // Light splits a little at the edge.
+        for (off, wide, color, much) in [(9.0, 1.4, 0x6FA8FF, 0.5), (4.5, 1.2, 0xFF8FC0, 0.45)] {
+            let r = r + off * (0.4 + k);
+            self.s.stroke(ring(r), r, wide, Rgba::rgb(color).alpha(much * shine));
+        }
+        self.s.stroke(ring(r + 2.4), r + 2.4, 2.6, across(r, 0.95 * shine));
+        // The echo.
+        let e = smooth(OPENS + 0.13, LEAVES, gone);
+        if e > 0.0 {
+            for (wide, much) in [(46.0, 0.035), (26.0, 0.05), (10.0, 0.08), (1.6, 0.4)] {
+                let r = all * 0.82 * e + wide / 2.0;
+                self.s.stroke(ring(r), r, wide, across(r, much * (1.0 - e).powf(1.3)));
+            }
+        }
+        // The mark rings as the sun lands in it.
+        let since = gone - OPENS;
+        for late in [0.0, 0.14] {
+            let u = ((since - late) / 0.6).clamp(0.0, 1.0);
+            if u > 0.0 && u < 1.0 {
+                let out = 16.0 * settle(u);
+                self.s.stroke(MARK.inset(-out), MARK.h / 2.0 + out, 2.0 * (1.0 - u) + 0.4, accent.alpha(0.8 * (1.0 - u)));
+            }
+        }
+        for i in 0..26_u32 {
+            let life = 0.45 + 0.5 * scattered(i + 2100);
+            let u = since / life;
+            if u < 1.0 {
+                let a = (i as f32 + scattered(i + 2140)) / 26.0 * TAU;
+                let far = settle(u) * mix(34.0, 150.0, scattered(i + 2180));
+                let color = gold.mix(accent, scattered(i + 2220)).alpha(1.0 - u);
+                self.spark((dot.0 + a.cos() * far, dot.1 + a.sin() * far + 26.0 * u * u), (1.0 - 0.5 * u) * mix(1.0, 2.4, scattered(i + 2260)), i % 3 == 0, color);
+            }
+        }
+    }
+
+    /// A speck of light, some of them small stars.
+    fn spark(&mut self, (x, y): (f32, f32), r: f32, star: bool, color: Rgba) {
+        self.s.circle(x, y, r * 4.0, Paint::Glow { at: (x, y), r: r * 4.0, color: color.fade(0.35) });
+        if star {
+            let (l, c) = (r * 3.4, r * 0.55);
+            let points = [(0.0, -l), (c, -c), (l, 0.0), (c, c), (0.0, l), (-c, c), (-l, 0.0), (-c, -c)];
+            let mut p: Vec<Seg> = points.iter().enumerate().map(|(i, (px, py))| if i == 0 { Seg::Move((x + px, y + py)) } else { Seg::Line((x + px, y + py)) }).collect();
+            p.push(Seg::Close);
+            self.s.area(Path(p), color);
+        } else {
+            self.s.circle(x, y, r, color);
+        }
     }
 
     /// The dot in the mark over the steps.
@@ -248,41 +331,67 @@ impl Draw<'_> {
         (WINDOW.0 / 2.0 * a + 372.0 * b + dot.0 * c, from * a + 6.0 * b + dot.1 * c, dot.2 + (SUN - dot.2) * (1.0 - k).powf(1.35))
     }
 
-    /// The sun as it flies, with light trailing behind it.
+    /// The sun as it flies, with light trailing behind it and sparks that it
+    /// sheds.
     fn sun_flies(&mut self, at: Intro) {
-        let k = at.flown();
+        let (k, gone) = (at.flown(), at.gone.unwrap_or(0.0));
         let from = at.sun_height();
         let (x, y, r) = self.flight(from, k);
-        let color = Rgba::rgb(0xFFFBF0).mix(readable_on(self.t.accent, Rgba::BLACK), smooth(0.7, 1.0, k));
-        let lag = Intro { gone: at.gone.map(|g| g - 0.17), ..at }.flown();
-        if k - lag > 0.004 {
-            let mut sides = (Vec::new(), Vec::new());
-            for i in 0..=16 {
-                let u = i as f32 / 16.0;
-                let here = mix(k, lag, u);
-                let (p, q) = (self.flight(from, here), self.flight(from, (here + 0.004).min(1.004)));
-                let (dx, dy) = (q.0 - p.0, q.1 - p.1);
-                let n = dx.hypot(dy).max(1e-4);
-                let wide = r * 0.92 * (1.0 - u).powf(0.8);
-                sides.0.push((p.0 - dy / n * wide, p.1 + dx / n * wide));
-                sides.1.push((p.0 + dy / n * wide, p.1 - dx / n * wide));
+        let (y, r) = (y + DIP * at.dip(), r * (1.0 + 0.1 * at.dip()));
+        let land = readable_on(self.t.accent, Rgba::BLACK);
+        let color = Rgba::rgb(0xFFFBF0).mix(land, smooth(0.7, 1.0, k));
+        // Three veils, the inner ones shorter and brighter.
+        for (ago, wide, much, near, far) in [(0.30, 1.5, 0.16, 0xFF9E78, 0xD873B8), (0.22, 1.0, 0.34, 0xFFC68A, 0xFF8E8E), (0.13, 0.55, 0.75, 0xFFF3D6, 0xFFB26B)] {
+            let lag = at.before(ago).flown();
+            if k - lag > 0.004 {
+                self.veil(from, (k, lag), r * wide, (Rgba::rgb(near).mix(land, 0.5 * k * k).alpha(much), Rgba::rgb(far).alpha(0.0)));
             }
-            sides.1.reverse();
-            let mut tail: Vec<Seg> = sides.0.into_iter().chain(sides.1).map(Seg::Line).collect();
-            if let Seg::Line(p) = tail[0] {
-                tail[0] = Seg::Move(p);
+        }
+        for i in 0..54_u32 {
+            let born = mix(0.24, OPENS, (i as f32 + scattered(i + 1900)) / 54.0);
+            let u = (gone - born) / mix(0.35, 0.85, scattered(i + 1700));
+            if !(0.0..1.0).contains(&u) {
+                continue;
             }
-            tail.push(Seg::Close);
-            let end = self.flight(from, lag);
-            self.s.area(Path(tail), Paint::Linear { from: (x, y), to: (end.0, end.1), a: Rgba::rgb(0xFFE2B0).alpha(0.6), b: Rgba::rgb(0xFF9E78).alpha(0.0) });
+            let then = Intro { gone: Some(born), ..at }.flown();
+            let (px, py, pr) = self.flight(from, then);
+            let (a, v) = (scattered(i + 1740) * TAU, mix(14.0, 62.0, scattered(i + 1780)));
+            let place = (px + a.cos() * (pr * 0.6 + v * settle(u)), py + a.sin() * (pr * 0.6 + v * settle(u)) + 58.0 * u * u);
+            let blink = 0.7 + 0.3 * (gone * 26.0 + i as f32 * 1.7).sin();
+            let color = Rgba::rgb(0xFFE7BE).mix(self.t.accent, then * scattered(i + 1820)).alpha((1.0 - u) * blink);
+            self.spark(place, mix(0.8, 2.1, scattered(i + 1860)) * (1.0 - 0.4 * u), i % 4 == 0, color);
         }
         // Its light lands with it, swells once and goes.
-        let landed = smooth(OPENS - 0.05, LEAVES, at.gone.unwrap_or(0.0));
+        let landed = smooth(OPENS - 0.05, LEAVES, gone);
+        let swell = ((gone - OPENS + 0.04) / 0.5).clamp(0.0, 1.0);
+        let swell = 70.0 * (swell * TAU / 2.0).sin();
         for (wide, much) in [(5.0, 0.22), (3.6, 0.3), (2.4, 0.5), (1.6, 0.6)] {
-            let glow = r * wide * mix(1.0, 3.2, k) + 40.0 * landed;
+            let glow = r * wide * mix(1.0, 3.2, k) + swell * wide / 5.0 + 24.0 * landed;
             self.s.circle(x, y, glow, Paint::Glow { at: (x, y), r: glow, color: Rgba::rgb(0xFFD9A4).mix(color, k).alpha(much * (1.0 - landed)) });
         }
         self.s.circle(x, y, r, color);
+    }
+
+    /// Light along the sun's way between two points of it, from full width to
+    /// nothing.
+    fn veil(&mut self, from: f32, (k, lag): (f32, f32), r: f32, (a, b): (Rgba, Rgba)) {
+        const PIECES: i32 = 18;
+        let mut sides = (Vec::new(), Vec::new());
+        for i in 0..=PIECES {
+            let u = i as f32 / PIECES as f32;
+            let here = mix(k, lag, u);
+            let (p, q) = (self.flight(from, here), self.flight(from, here + 0.004));
+            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+            let n = dx.hypot(dy).max(1e-4);
+            let wide = r * 0.94 * (1.0 - u).powf(0.8);
+            sides.0.push((p.0 - dy / n * wide, p.1 + dx / n * wide));
+            sides.1.push((p.0 + dy / n * wide, p.1 - dx / n * wide));
+        }
+        sides.1.reverse();
+        let mut tail: Vec<Seg> = sides.0.into_iter().chain(sides.1).enumerate().map(|(i, p)| if i == 0 { Seg::Move(p) } else { Seg::Line(p) }).collect();
+        tail.push(Seg::Close);
+        let (head, end) = (self.flight(from, k), self.flight(from, lag));
+        self.s.area(Path(tail), Paint::Linear { from: (head.0, head.1), to: (end.0, end.1), a, b });
     }
 
     fn intro_words(&mut self, at: Intro, left: f32) {
@@ -350,6 +459,7 @@ impl Draw<'_> {
         let top = globe.top;
         let flown = at.flown();
         let (sx, sun, _) = self.flight(at.sun_height(), flown);
+        let sun = sun + DIP * at.dip();
         // How much of the sun is out, and the flash as it breaks over the edge.
         let out = smooth(top + SUN, top - SUN, sun);
         let flash = out * (1.0 - smooth(4.6, 7.6, t));
@@ -380,7 +490,7 @@ impl Draw<'_> {
         }
         // On leaving, space turns into the ground of the steps.
         if flown > 0.0 {
-            self.s.fill(RectF::new(0.0, 0.0, w, h), 0.0, self.t.tint.alpha(0.55 * smooth(0.35, 1.0, flown)));
+            self.s.fill(RectF::new(0.0, 0.0, w, h), 0.0, self.t.tint.alpha(0.42 * smooth(0.35, 1.0, flown)));
         }
 
         // The air: thin, blue, brightest where the sun is about to be.
@@ -447,23 +557,54 @@ impl Draw<'_> {
     fn stars(&mut self, at: Intro) {
         let (w, t) = (WINDOW.0, at.begun);
         // They pale before the sun and don't quite go: this is space.
-        let much = 1.0 - 0.72 * at.sun();
+        let much = 1.0 - 0.72 * at.sun() * (1.0 - at.sunk());
+        let (rush, goal) = (at.rush(), self.dot());
         for i in 0..STARS {
             let (x, y, size) = (scattered(i * 3 + 1) * w, scattered(i * 3 + 2) * (at.edge_height() + 70.0) + 3.0 * at.sun(), scattered(i * 3 + 3));
             if (190.0..750.0).contains(&x) && (90.0..330.0).contains(&y) {
                 // Not between the words.
                 continue;
             }
-            // They fall behind as one looks up, the near ones faster.
-            let y = y + (50.0 + 170.0 * size) * at.sunk();
+            // One flies towards the mark: they part before it, the near ones faster.
+            let (dx, dy) = (x - goal.0, y - goal.1);
+            let part = 1.0 + (0.15 + 0.9 * size) * at.sunk();
+            let (x, y) = (goal.0 + dx * part, goal.1 + dy * part);
             let twinkle = 0.66 + 0.34 * (t * (0.5 + size) + size * TAU * 4.0).sin();
             let comes = smooth(0.0, 0.9, t - 0.2 - 1.7 * scattered(i + 500));
             let color = if i % 5 == 0 { Rgba::rgb(0xBFD4FF) } else { Rgba::WHITE };
-            self.s.circle(x, y, 0.5 + 0.95 * size * size, color.alpha((0.22 + 0.68 * size) * twinkle * much * comes));
+            let (r, color) = (0.5 + 0.95 * size * size, color.alpha((0.22 + 0.68 * size) * twinkle * much * comes));
+            // At speed they become lines.
+            let long = (0.03 + 0.10 * size) * rush;
+            if long > 0.004 {
+                let back = (x - dx * long, y - dy * long);
+                self.s.path(Path::line(&[back, (x, y)]), r * 1.7, Paint::Linear { from: back, to: (x, y), a: color.alpha(0.0), b: color });
+            } else {
+                self.s.circle(x, y, r, color);
+            }
+        }
+        // More of them come into sight the faster it goes.
+        if rush > 0.02 {
+            for i in 0..96_u32 {
+                let near = scattered(i + 1300);
+                let a = mix(-0.12, 1.75, scattered(i + 1400));
+                let way = (scattered(i + 1500) + (0.5 + 0.7 * near) * at.sunk()).fract();
+                let far = 60.0 + 1080.0 * way.powf(1.7);
+                let long = far * mix(0.10, 0.26, near) * rush;
+                let (c, d) = (a.cos(), a.sin());
+                let (back, tip) = ((goal.0 + c * (far - long), goal.1 + d * (far - long)), (goal.0 + c * far, goal.1 + d * far));
+                let color = Rgba::rgb([0xFFFFFF, 0xBFD4FF, 0xFFE3BE, 0x8FB8FF][i as usize % 4]);
+                // Faint where they begin and where they would come round again.
+                let seen = smooth(0.0, 0.3, way) * (1.0 - smooth(0.9, 1.0, way));
+                self.s.path(
+                    Path::line(&[back, tip]),
+                    (0.6 + 1.5 * near) * (0.4 + way),
+                    Paint::Linear { from: back, to: tip, a: color.alpha(0.0), b: color.alpha((0.16 + 0.44 * near) * rush * seen) },
+                );
+            }
         }
         // Now and then one falls.
         let fall = (t + 6.4) % 9.0;
-        if fall < 0.9 && t < 50.0 {
+        if fall < 0.9 && t < 50.0 && !at.leaves() {
             let k = fall / 0.9;
             let (x, y) = (700.0 + 190.0 * k, 66.0 + 84.0 * k);
             let tail = 76.0 * (k * (1.0 - k) * 4.0);

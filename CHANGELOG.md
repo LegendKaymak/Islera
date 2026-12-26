@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.9.3
+
+- The way from the sunrise into setup: the sun draws back before it leaps, sheds
+  sparks and trails veils of light, stars stretch into lines as one flies towards
+  the mark, the mark rings when the sun lands in it, the ring of light runs from
+  gold to the chosen colour with an echo behind it, and setup swings into place.
+
 ## 2.9.2
 
 - From the sunrise to setup in one movement: the Earth sinks away, the sun flies
