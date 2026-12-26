@@ -57,3 +57,33 @@ jobs:
           name: Islera-portable
           path: dist/*.zip
           if-no-files-found: ignore
+
+  # The same program on Windows 10's desktop: Server 2022 has it.
+  ten:
+    needs: windows
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Islera-portable
+          path: zip
+      - name: Try it on this Windows
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-ChildItem zip -Filter *.zip -Recurse | Select-Object -First 1).FullName dist/Islera
+          packaging/windows/try.ps1
+      - name: Keep the trial
+        if: ${{ !cancelled() && github.event.repository.private }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (-not (Test-Path trial)) { exit 0 }
+          Set-Location trial
+          git init -q -b trial-10
+          git add -A
+          git -c user.name=$env:GITHUB_REPOSITORY_OWNER -c user.email="$env:GITHUB_REPOSITORY_OWNER_ID+$env:GITHUB_REPOSITORY_OWNER@users.noreply.github.com" commit -qm "Trial of $env:GITHUB_SHA"
+          git push -qf "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" trial-10
+          if ($LASTEXITCODE -ne 0) { throw 'The trial was not kept.' }

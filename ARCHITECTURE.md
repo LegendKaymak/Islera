@@ -32,7 +32,7 @@ shapes and words. That buys three things:
 | `system-monitor` | Rates and history from raw counters |
 | `island` | Behaviour and looks of the island, its eleven tabs |
 | `settings` | Every setting as a row of data, and the window's contents |
-| `platform-windows` | Windows 11: windows, compositor, Direct2D, media, audio, counters, tray |
+| `platform-windows` | Windows 10 and 11: windows, compositor, Direct2D, media, audio, counters, tray |
 | `app` | Puts them together; the exe |
 | `demo` | The same island and settings in a web page, with sample data (`crates/demo/build.sh`) |
 

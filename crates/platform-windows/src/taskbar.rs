@@ -545,9 +545,10 @@ pub fn quick_settings() {
     keys(&[VK_LWIN, VK_A]);
 }
 
-/// Windows' notifications and calendar.
+/// Windows' notifications and calendar. Windows 10 has them in one with the
+/// quick settings.
 pub fn notifications() {
-    keys(&[VK_LWIN, VK_N]);
+    keys(&[VK_LWIN, if crate::system::before_eleven() { VK_A } else { VK_N }]);
 }
 
 /// The choice of screens, as Windows+P opens it.

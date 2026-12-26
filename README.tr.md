@@ -1,11 +1,11 @@
 # Islera 2.0
 
-**Masaüstünüz. Yeniden tasarlandı.** Windows 11 için Rust ile yazılmış yerel bir Dynamic Island.
+**Masaüstünüz. Yeniden tasarlandı.** Windows 11 ve Windows 10 22H2 için Rust ile yazılmış yerel bir Dynamic Island.
 Geliştirici: Legend Kaymak. [English](README.md)
 
 ![Açık ada, medya](docs/pictures/open-media.png)
 
-> **2.9.3 önizleme sürümü.** Linux’ta çapraz derlendi; Windows’a özel testler Wine’da çalıştırıldı, gerçek Windows’ta canlı kullanım doğrulanmadı. Görseller projenin örnek verilerle çizdiği önizlemelerdir. [Test notları](TESTING.md)
+> **2.10.0 önizleme sürümü.** Her sürüm iki Windows makinesinde kendiliğinden derlenip denenir: biri Windows 11’in, öteki Windows 10’un masaüstüne sahip (Server 2025 ve 2022). Görseller projenin örnek verilerle çizdiği önizlemelerdir. [Test notları](TESTING.md)
 
 ## Neler yapar
 

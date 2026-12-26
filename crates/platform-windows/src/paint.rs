@@ -397,6 +397,8 @@ impl<'a> Painter<'a> {
             self.res.formats.clear();
         }
         let family = match (self.res.font.as_str(), s.display) {
+            // Windows 10 doesn't have the one below.
+            ("", _) if crate::system::before_eleven() => "Segoe UI",
             ("", true) => "Segoe UI Variable Display",
             ("", false) => "Segoe UI Variable Text",
             (own, _) => own,

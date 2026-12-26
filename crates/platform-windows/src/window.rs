@@ -20,7 +20,7 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_CAPTION_COLOR, DWMWA_EXCLUDED_FROM_PEEK, DWMWA_USE_HOSTBACKDROPBRUSH, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, ClientToScreen, GetStockObject, HBRUSH, ScreenToClient};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
 use windows::Win32::System::SystemServices::{GUID_CONSOLE_DISPLAY_STATE, GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS};
@@ -475,6 +475,43 @@ fn attribute<T>(h: HWND, which: DWMWINDOWATTRIBUTE, v: &T) {
     let _ = unsafe { DwmSetWindowAttribute(h, which, (v as *const T).cast(), size_of::<T>() as u32) };
 }
 
+/// Lets the compositor's blur see what is behind the window; without this it
+/// shows a flat colour.
+fn see_through(h: HWND) {
+    if !crate::system::before_eleven() {
+        return attribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, &BOOL(1));
+    }
+    // Windows 10 has no documented way. This is the one that programs with an
+    // acrylic window have used there; where it is missing nothing happens.
+    #[repr(C)]
+    struct Accent {
+        state: u32,
+        flags: u32,
+        color: u32,
+        animation: u32,
+    }
+    #[repr(C)]
+    struct Data {
+        which: u32,
+        data: *mut Accent,
+        size: usize,
+    }
+    const WCA_ACCENT_POLICY: u32 = 19;
+    const ACCENT_ENABLE_HOSTBACKDROP: u32 = 5;
+    type Set = unsafe extern "system" fn(HWND, *mut Data) -> BOOL;
+    let mut accent = Accent { state: ACCENT_ENABLE_HOSTBACKDROP, flags: 0, color: 0, animation: 0 };
+    let mut data = Data { which: WCA_ACCENT_POLICY, data: &mut accent, size: size_of::<Accent>() };
+    // SAFETY: user32 stays loaded; the function takes these two and reads the
+    // data, which outlives the call.
+    unsafe {
+        if let Ok(user) = GetModuleHandleW(w!("user32.dll"))
+            && let Some(f) = GetProcAddress(user, windows::core::s!("SetWindowCompositionAttribute"))
+        {
+            let _ = std::mem::transmute::<unsafe extern "system" fn() -> isize, Set>(f)(h, &mut data);
+        }
+    }
+}
+
 /// The two windows of one island.
 pub struct IslandWindows {
     pub seen: Handle,
@@ -533,8 +570,7 @@ impl IslandWindows {
         for h in [seen, felt] {
             attribute(h, DWMWA_EXCLUDED_FROM_PEEK, &BOOL(1));
         }
-        // Without this the compositor's blur shows a flat colour.
-        attribute(seen, DWMWA_USE_HOSTBACKDROPBRUSH, &BOOL(1));
+        see_through(seen);
         Ok(Self { seen: seen.into(), felt: felt.into(), shown: false, places: Default::default() })
     }
 
@@ -622,6 +658,8 @@ pub struct SettingsWindow {
     size: (f32, f32),
     /// Less than 1 where it would be larger than the screen otherwise.
     fit: Cell<f32>,
+    /// What its title bar was told last.
+    dark: Cell<Option<bool>>,
 }
 
 /// How large something of `size` units may be on a screen of `room` pixels.
@@ -637,8 +675,8 @@ impl SettingsWindow {
         let one = RectI { left: CW_USEDEFAULT, top: CW_USEDEFAULT, right: CW_USEDEFAULT + 100, bottom: CW_USEDEFAULT + 100 };
         let h = create(SETTINGS_CLASS, title, WS_EX_NOREDIRECTIONBITMAP, Self::STYLE, one)?;
         // As for the island: the blur behind the glass themes.
-        attribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, &BOOL(1));
-        Ok(Self { handle: h.into(), size, fit: Cell::new(1.0) })
+        see_through(h);
+        Ok(Self { handle: h.into(), size, fit: Cell::new(1.0), dark: Cell::new(None) })
     }
 
     const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_OVERLAPPED.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0);
@@ -684,6 +722,20 @@ impl SettingsWindow {
     /// The title bar in the window's own colour.
     pub fn title_color(&self, c: Rgba, dark: bool) {
         attribute(self.handle.hwnd(), DWMWA_USE_IMMERSIVE_DARK_MODE, &BOOL(dark.into()));
+        if crate::system::before_eleven() {
+            // There it is only dark or light, and painted anew only when the
+            // window becomes active or no longer is.
+            if self.dark.replace(Some(dark)) != Some(dark) {
+                let h = self.handle.hwnd();
+                // SAFETY: our own window, on its thread.
+                unsafe {
+                    let active = GetForegroundWindow() == h;
+                    SendMessageW(h, WM_NCACTIVATE, Some(WPARAM(usize::from(!active))), None);
+                    SendMessageW(h, WM_NCACTIVATE, Some(WPARAM(usize::from(active))), None);
+                }
+            }
+            return;
+        }
         attribute(self.handle.hwnd(), DWMWA_CAPTION_COLOR, &(u32::from(c.0) | u32::from(c.1) << 8 | u32::from(c.2) << 16));
     }
 

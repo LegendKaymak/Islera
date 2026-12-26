@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.10.0
+
+- Windows 10 (22H2). The title bar of settings and setup is dark there too, the
+  words are set in Segoe UI, glass themes blur what is behind them, Windows 10's
+  own sign for the volume stays away, and the notifications open with Win+A,
+  where Windows 10 has them.
+- Each version is now also tried out by itself on a machine with Windows 10's
+  desktop.
+
 ## 2.9.3
 
 - The way from the sunrise into setup: the sun draws back before it leaps, sheds

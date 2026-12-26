@@ -1,4 +1,4 @@
-//! Everything Islera asks of Windows 11. This is the only crate with
+//! Everything Islera asks of Windows 10 and 11. This is the only crate with
 //! `unsafe` code; each block is a call into Windows whose contract is met
 //! right where it is made. The rest of the program sees safe functions and
 //! plain values, so a second platform is a second crate like this one.

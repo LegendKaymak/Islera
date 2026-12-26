@@ -94,6 +94,12 @@ pub fn windows_build() -> String {
     text(HKEY_LOCAL_MACHINE, w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), w!("CurrentBuildNumber")).unwrap_or_else(|| "?".into())
 }
 
+/// Windows 10, and the servers with its desktop: 11 begins with 22000.
+pub fn before_eleven() -> bool {
+    static BEFORE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *BEFORE.get_or_init(|| windows_build().parse::<u32>().is_ok_and(|b| b < 22000))
+}
+
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const RUN_NAME: PCWSTR = w!("Islera");
 /// The entry from before the name changed; it goes.

@@ -479,7 +479,7 @@
   "dock.enabled": "Dock’u göster (beta)",
   "dock.enabled.d": "Sabitlenen ve çalışan uygulamalar adanın temasıyla altta durur. Windows görev çubuğunun yerine geçer; yaklaşık 20–40 MB ek bellek kullanır. Henüz beta, bazı sorunlar çıkarabilir.",
   "dock.hide-taskbar": "Windows görev çubuğunu gizle",
-  "dock.hide-taskbar.d": "Kapatırsan Windows’un çubuğu da kalır. Gizliyken ses ve ağ için Win+A, bildirimler ve takvim için Win+N.",
+  "dock.hide-taskbar.d": "Kapatırsan Windows’un çubuğu da kalır. Gizliyken Windows’un panelleri Win+A ile, Windows 11’de bildirimler Win+N ile açılır.",
   "dock.size": "Simge boyutu",
   "dock.gap": "Kenardan boşluk",
   "dock.magnify": "Üzerine gelince büyüt",
@@ -607,5 +607,5 @@
   "pn.minutes": "{n} dk",
   "pn.earlier": "daha önce",
   "dock.own-panels": "Islera hızlı ayarlar ve bildirimler",
-  "dock.own-panels.d": "Dock’taki simgelere ve saate basınca Islera’nın panelleri açılır. Win+A ve Win+N Windows’unkileri açmaya devam eder."
+  "dock.own-panels.d": "Dock’taki simgelere ve saate basınca Islera’nın panelleri açılır. Win+A (Windows 11’de Win+N de) Windows’unkileri açmaya devam eder."
 }

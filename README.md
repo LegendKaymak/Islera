@@ -1,11 +1,11 @@
 # Islera 2.0
 
-**Your Desktop. Reimagined.** A native Dynamic Island for Windows 11, written in Rust.
+**Your Desktop. Reimagined.** A native Dynamic Island for Windows 11 and Windows 10 22H2, written in Rust.
 By Legend Kaymak. [Türkçe](README.tr.md)
 
 ![The open island, media](docs/pictures/open-media.png)
 
-> **Version 2.9.3 preview.** It is cross-compiled from Linux; the tests for Windows were run on Wine, live behavior on Windows itself is unverified. The pictures are software-rendered previews with sample data. See [testing notes](TESTING.md).
+> **Version 2.10.0 preview.** Each version is built, tested and tried out by itself on two Windows machines: one with the desktop of Windows 11 and one with that of Windows 10 (Server 2025 and 2022). The pictures are software-rendered previews with sample data. See [testing notes](TESTING.md).
 
 | | |
 |---|---|
@@ -55,7 +55,7 @@ To remove it, turn off "Start with Windows", quit from the tray icon and delete 
 
 ## Build
 
-Rust 1.88 or newer with the MSVC tools, on Windows 11:
+Rust 1.88 or newer with the MSVC tools, on Windows 10 or 11:
 
 ```powershell
 cargo test --workspace

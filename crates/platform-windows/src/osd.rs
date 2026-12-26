@@ -22,12 +22,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, PCWSTR, w};
 
-use crate::log;
+use crate::{log, system};
 
 const CLASS: PCWSTR = w!("XamlExplorerHostIslandWindow");
 /// It is smaller than this, in units. The same class also carries Alt+Tab
 /// and Task View, which are far larger.
 const MOST: (i32, i32) = (420, 130);
+/// On Windows 10 it is another window, with this one in it, and taller.
+const TEN: (PCWSTR, PCWSTR) = (w!("NativeHWNDHost"), w!("DirectUIHWND"));
+const MOST_TEN: (i32, i32) = (460, 170);
 /// So long after a change it may come.
 const AWAY_MS: u64 = 2_500;
 /// For the first moment it is looked for again and again, whoever shows it.
@@ -67,8 +70,17 @@ fn since(sign: Sign) -> u64 {
 }
 
 fn is_sign(w: i32, h: i32, dpi: u32) -> bool {
+    fits(w, h, dpi, MOST)
+}
+
+fn fits(w: i32, h: i32, dpi: u32, most: (i32, i32)) -> bool {
     let units = |v: i32| v * 96 / dpi.max(96) as i32;
-    w > 0 && h > 0 && units(w) <= MOST.0 && units(h) <= MOST.1
+    w > 0 && h > 0 && units(w) <= most.0 && units(h) <= most.1
+}
+
+/// The class of the window with the sign, and how large that may be.
+fn sign() -> (PCWSTR, (i32, i32)) {
+    if system::before_eleven() { (TEN.0, MOST_TEN) } else { (CLASS, MOST) }
 }
 
 /// Listens to Explorer for it, or no longer; again after Explorer started
@@ -126,7 +138,7 @@ fn sweep() {
     // The shell has a handful of these; the bound only guards against a loop.
     for _ in 0..64 {
         // SAFETY: a plain query.
-        let Ok(h) = (unsafe { FindWindowExW(None, at, CLASS, None) }) else { break };
+        let Ok(h) = (unsafe { FindWindowExW(None, at, sign().0, None) }) else { break };
         if h.is_invalid() {
             break;
         }
@@ -197,7 +209,9 @@ fn hide(h: HWND) {
     let mut r = RECT::default();
     // SAFETY: plain calls; a window gone meanwhile fails them.
     unsafe {
-        if IsWindowVisible(h).as_bool() && GetWindowRect(h, &mut r).is_ok() && is_sign(r.right - r.left, r.bottom - r.top, GetDpiForWindow(h)) {
+        // Others may use that class on Windows 10 for something else.
+        let known = !system::before_eleven() || FindWindowExW(Some(h), None, TEN.1, None).is_ok_and(|c| !c.is_invalid());
+        if known && IsWindowVisible(h).as_bool() && GetWindowRect(h, &mut r).is_ok() && fits(r.right - r.left, r.bottom - r.top, GetDpiForWindow(h), sign().1) {
             let _ = ShowWindowAsync(h, SW_HIDE);
         }
     }
@@ -205,8 +219,8 @@ fn hide(h: HWND) {
 
 // SAFETY: called by Windows on the thread that set the hook, while it pumps.
 unsafe extern "system" fn came(_: HWINEVENTHOOK, _: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
-    // SAFETY: `CLASS` is a static string.
-    if object == OBJID_WINDOW.0 && child == 0 && since(Sign::Level) < AWAY_MS && unsafe { CLASS.to_string() }.is_ok_and(|c| c == class_of(h)) {
+    // SAFETY: both names are static strings.
+    if object == OBJID_WINDOW.0 && child == 0 && since(Sign::Level) < AWAY_MS && unsafe { sign().0.to_string() }.is_ok_and(|c| c == class_of(h)) {
         hide(h);
     }
 }
@@ -220,6 +234,8 @@ mod tests {
         // As PixelPerch measured it at 125 %.
         assert!(is_sign(211, 76, 120));
         assert!(!is_sign(1920, 1080, 120) && !is_sign(0, 0, 120));
+        // Windows 10's: alone, and with the song beside it.
+        assert!(fits(65, 140, 96, MOST_TEN) && fits(530, 210, 144, MOST_TEN) && !fits(1920, 1080, 96, MOST_TEN));
         assert!(is_sign(800, 240, 192) && !is_sign(800, 300, 192));
     }
 }

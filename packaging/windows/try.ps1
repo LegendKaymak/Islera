@@ -124,8 +124,12 @@ Start-Sleep 8; Picture '2-closed'; Foot 'first start'
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 2
 $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $middle = [int]($s.Width / 2)
+# Where the dock's signs are: this machine and the one before 11 have not the
+# same programs pinned.
+$ten = [Environment]::OSVersion.Version.Build -lt 22000
+$at = if ($ten) { @{ start = -218; quick = 109; clock = 162 } } else { @{ start = -194; quick = 90; clock = 141 } }
 # The dock's first button, with the icons this machine has.
-[Desk]::Click($middle - 194, $s.Height - 29, $false); Start-Sleep 2; Picture '4-start'
+[Desk]::Click($middle + $at.start, $s.Height - 29, $false); Start-Sleep 2; Picture '4-start'
 [Desk]::Keys($esc); Start-Sleep 1
 # The panels over the clock and the signs beside it, with something told.
 # Only on this machine: somebody would allow it in Windows' settings.
@@ -139,8 +143,8 @@ $x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>Deneme bildi
 $id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show((New-Object Windows.UI.Notifications.ToastNotification $x))
 '@
-[Desk]::Click($middle + 90, $s.Height - 30, $false); Start-Sleep 5; Picture '4-quick'
-[Desk]::Click($middle + 141, $s.Height - 30, $false); Start-Sleep 5; Picture '4-notices'
+[Desk]::Click($middle + $at.quick, $s.Height - 30, $false); Start-Sleep 5; Picture '4-quick'
+[Desk]::Click($middle + $at.clock, $s.Height - 30, $false); Start-Sleep 5; Picture '4-notices'
 [Desk]::Keys($esc); Start-Sleep 1
 # The island's sections, one after the other.
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 1
@@ -165,6 +169,11 @@ Stop-Islera 'liquid' $p
 $p = Start-Islera
 Start-Sleep 64
 Stop-Islera 'liquid-rest' $p
+
+# The blur of Windows itself, before a window with much on it.
+$p = Start-Islera (Config 'hyper-glass')
+Start-Sleep 6; [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 3; Picture '6-blur'
+Stop-Islera 'blur' $p
 
 # Something that fills the screen and is called a game: the strip, by itself.
 $p = Start-Islera (Config 'dark' @{ strip = @{ on = $true; games = @('powershell') } })

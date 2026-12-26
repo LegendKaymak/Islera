@@ -479,7 +479,7 @@
   "dock.enabled": "Show dock (beta)",
   "dock.enabled.d": "Pinned and running apps at the bottom, in the island's theme. Takes the place of the Windows taskbar and uses about 20–40 MB more memory. Still in beta: it may cause some trouble.",
   "dock.hide-taskbar": "Hide the Windows taskbar",
-  "dock.hide-taskbar.d": "Turn this off to keep Windows' bar as well. While hidden, Win+A opens sound and network, Win+N notifications.",
+  "dock.hide-taskbar.d": "Turn this off to keep Windows' bar as well. While hidden, Win+A opens Windows’ panels, and Win+N its notifications on Windows 11.",
   "dock.size": "Icon size",
   "dock.gap": "Edge spacing",
   "dock.magnify": "Grow under the pointer",
@@ -607,5 +607,5 @@
   "pn.minutes": "{n} min",
   "pn.earlier": "earlier",
   "dock.own-panels": "Islera’s quick settings and notifications",
-  "dock.own-panels.d": "The signs and the clock on the dock open Islera’s own panels. Win+A and Win+N still open Windows’ own."
+  "dock.own-panels.d": "The signs and the clock on the dock open Islera’s own panels. Win+A (and Win+N on Windows 11) still open Windows’ own."
 }
