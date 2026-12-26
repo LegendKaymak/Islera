@@ -1,10 +1,11 @@
-name: ten
+name: motion
 on: { push: { branches: [probe] } }
 permissions: { contents: write }
-concurrency: { group: ten, cancel-in-progress: true }
+concurrency: { group: motion, cancel-in-progress: true }
 jobs:
   ten:
-    runs-on: windows-2022
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-latest] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -13,13 +14,13 @@ jobs:
           Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' | Select-Object ProductName, CurrentBuild, DisplayVersion | Format-List
           foreach ($f in 'SegoeUIVF.ttf','SegoeIcons.ttf','segmdl2.ttf','segoeui.ttf','seguisb.ttf') { "$f $(Test-Path C:\Windows\Fonts\$f)" }
       - shell: pwsh
-        run: packaging/windows/try.ps1
+        run: packaging/windows/motion.ps1
       - if: ${{ !cancelled() }}
         shell: pwsh
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           Set-Location trial
-          git init -q -b trial-10
+          git init -q -b "trial-10-${{ matrix.os }}"
           git add -A
           git -c user.name=$env:GITHUB_REPOSITORY_OWNER -c user.email="$env:GITHUB_REPOSITORY_OWNER_ID+$env:GITHUB_REPOSITORY_OWNER@users.noreply.github.com" commit -qm "Trial"
-          git push -qf "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" trial-10
+          git push -qf "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" "trial-10-${{ matrix.os }}"
