@@ -109,7 +109,7 @@ $hadTaskbar = [Desk]::Taskbar()
 $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $middle = [int]($s.Width / 2)
 function Count($name, $secs) { Start-Process "dist\shown.exe" $secs -PassThru -NoNewWindow -RedirectStandardOutput "$out\$name.txt" }
-foreach ($which in 'old', 'new', 'timer', 'old', 'new', 'timer') {
+foreach ($which in 'old', 'new', 'old', 'new') {
     $n++
     $env:ISLERA_TIMER = if ($which -eq 'timer') { '1' } else { $null }
     Copy-Item "dist\$($which -replace 'timer', 'new').exe" $exe -Force
@@ -126,7 +126,7 @@ foreach ($which in 'old', 'new', 'timer', 'old', 'new', 'timer') {
     Picture "$n-$which-rest"
     Stop-Islera "$n-$which-motion" $p
 }
-foreach ($which in 'old', 'new', 'timer') {
+foreach ($which in 'old', 'new') {
     $env:ISLERA_TIMER = if ($which -eq 'timer') { '1' } else { $null }
     Copy-Item "dist\$($which -replace 'timer', 'new').exe" $exe -Force
     Remove-Item "$dir\data" -Recurse -Force -ErrorAction SilentlyContinue
