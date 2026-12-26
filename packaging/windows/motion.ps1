@@ -109,10 +109,10 @@ $hadTaskbar = [Desk]::Taskbar()
 $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $middle = [int]($s.Width / 2)
 function Count($name, $secs) { Start-Process "dist\shown.exe" $secs -PassThru -NoNewWindow -RedirectStandardOutput "$out\$name.txt" }
-foreach ($which in 'old', 'new', 'old', 'new') {
+foreach ($which in 'old', '0.15', '0.35', '0.55', '0.75', '0.9', 'old', '0.15', '0.35', '0.55', '0.75', '0.9') {
     $n++
-    $env:ISLERA_TIMER = if ($which -eq 'timer') { '1' } else { $null }
-    Copy-Item "dist\$($which -replace 'timer', 'new').exe" $exe -Force
+    $env:ISLERA_PHASE = $which
+    Copy-Item "dist\$(if ($which -eq 'old') { 'old' } else { 'new' }).exe" $exe -Force
     $p = Start-Islera (Config 'hyper-glass')
     Start-Sleep 9
     $c = Count "$n-$which-island" 18
@@ -122,11 +122,9 @@ foreach ($which in 'old', 'new', 'old', 'new') {
     for ($i = 0; $i -lt 300; $i++) { [void][Desk]::SetCursorPos($middle - 200 + 400 * [Math]::Abs(($i % 80) - 40) / 40, $s.Height - 30); Start-Sleep -Milliseconds 15 }
     $c.WaitForExit()
     [void][Desk]::SetCursorPos($middle, 400)
-    Start-Sleep 28
-    Picture "$n-$which-rest"
     Stop-Islera "$n-$which-motion" $p
 }
-foreach ($which in 'old', 'new') {
+foreach ($which in 'new') {
     $env:ISLERA_TIMER = if ($which -eq 'timer') { '1' } else { $null }
     Copy-Item "dist\$($which -replace 'timer', 'new').exe" $exe -Force
     Remove-Item "$dir\data" -Recurse -Force -ErrorAction SilentlyContinue
@@ -136,7 +134,7 @@ foreach ($which in 'old', 'new') {
     $c.WaitForExit(); Picture "i-$which-intro"
     $c = Count "i-$which-over" 3
     [Desk]::Keys(0x0D); $c.WaitForExit(); Picture "i-$which-setup"
-    Start-Sleep 48
+    Start-Sleep 1
     Stop-Islera "$which-intro" $p
 }
 Get-ChildItem $out -Filter *.txt | Sort-Object Name | ForEach-Object { "SHOWN $($_.BaseName): $(Get-Content $_.FullName)" }
