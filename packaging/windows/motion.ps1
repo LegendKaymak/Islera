@@ -108,27 +108,36 @@ $ctrl, $alt, $h, $win, $esc = 0x11, 0x12, 0x48, 0x5B, 0x1B
 $hadTaskbar = [Desk]::Taskbar()
 $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $middle = [int]($s.Width / 2)
-foreach ($which in 'old', 'new', 'old', 'new') {
+function Count($name, $secs) { Start-Process "dist\shown.exe" $secs -PassThru -NoNewWindow -RedirectStandardOutput "$out\$name.txt" }
+foreach ($which in 'old', 'new', 'timer', 'old', 'new', 'timer') {
     $n++
-    Copy-Item "dist\$which.exe" $exe -Force
+    $env:ISLERA_TIMER = if ($which -eq 'timer') { '1' } else { $null }
+    Copy-Item "dist\$($which -replace 'timer', 'new').exe" $exe -Force
     $p = Start-Islera (Config 'hyper-glass')
-    Start-Sleep 12
-    for ($i = 0; $i -lt 24; $i++) { [Desk]::Keys($ctrl, $alt, $h); Start-Sleep -Milliseconds 900 }
-    for ($i = 0; $i -lt 240; $i++) { [void][Desk]::SetCursorPos($middle - 200 + 400 * [Math]::Abs(($i % 80) - 40) / 40, $s.Height - 30); Start-Sleep -Milliseconds 15 }
-    Picture "$n-$which-dock"
+    Start-Sleep 9
+    $c = Count "$n-$which-island" 18
+    for ($i = 0; $i -lt 20; $i++) { [Desk]::Keys($ctrl, $alt, $h); Start-Sleep -Milliseconds 900 }
+    $c.WaitForExit()
+    $c = Count "$n-$which-dock" 5
+    for ($i = 0; $i -lt 300; $i++) { [void][Desk]::SetCursorPos($middle - 200 + 400 * [Math]::Abs(($i % 80) - 40) / 40, $s.Height - 30); Start-Sleep -Milliseconds 15 }
+    $c.WaitForExit()
     [void][Desk]::SetCursorPos($middle, 400)
-    Start-Sleep 24
+    Start-Sleep 28
     Picture "$n-$which-rest"
     Stop-Islera "$n-$which-motion" $p
 }
-foreach ($which in 'old', 'new') {
-    Copy-Item "dist\$which.exe" $exe -Force
+foreach ($which in 'old', 'new', 'timer') {
+    $env:ISLERA_TIMER = if ($which -eq 'timer') { '1' } else { $null }
+    Copy-Item "dist\$($which -replace 'timer', 'new').exe" $exe -Force
     Remove-Item "$dir\data" -Recurse -Force -ErrorAction SilentlyContinue
     $p = Start-Islera
-    Start-Sleep 9; Picture "i-$which-intro"
-    [Desk]::Keys(0x0D); Start-Sleep 5; Picture "i-$which-setup"
-    Start-Sleep 50
+    Start-Sleep 1
+    $c = Count "i-$which-intro" 9
+    $c.WaitForExit(); Picture "i-$which-intro"
+    $c = Count "i-$which-over" 3
+    [Desk]::Keys(0x0D); $c.WaitForExit(); Picture "i-$which-setup"
+    Start-Sleep 48
     Stop-Islera "$which-intro" $p
 }
+Get-ChildItem $out -Filter *.txt | Sort-Object Name | ForEach-Object { "SHOWN $($_.BaseName): $(Get-Content $_.FullName)" }
 $wrong
-Get-CimInstance Win32_VideoController | Format-List Name, CurrentRefreshRate
