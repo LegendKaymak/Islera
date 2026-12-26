@@ -1,0 +1,5 @@
+2026-12-26 16:15:20 Islera 2.10.0 on Windows build 20348
+2026-12-26 16:15:20 audio device: Element not found. (0x80070490)
+2026-12-26 16:15:20 ready after 199 ms (62 to build), complete after 211 ms, 418.3 s after Explorer, 22 MB in use
+2026-12-26 16:15:20 taskbar: away on 1 screen(s) after 168 ms
+2026-12-26 16:15:52 watchdog: Islera stopped with Windows' taskbar away; giving it back

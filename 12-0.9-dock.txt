@@ -1,0 +1,1 @@
+202 pictures in 5 s; after <20 ms 95, <28 1, <36 99, <53 2, <80 4, <200 0, later 1

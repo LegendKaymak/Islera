@@ -1,0 +1,1 @@
+48 pictures in 3 s; after <20 ms 8, <28 0, <36 5, <53 18, <80 14, <200 1, later 1
