@@ -5,10 +5,12 @@
 
 use std::f32::consts::TAU;
 
+use hdx_core::color::readable_on;
 use hdx_core::{RectF, Rgba};
 use hdx_renderer::path::Seg;
 use hdx_renderer::{Paint, Path, TextStyle};
 
+use crate::welcome::{MARK, Step};
 use crate::window::{Act, Draw, WINDOW, words_width};
 
 const STARS: u32 = 130;
@@ -43,8 +45,11 @@ fn settle(k: f32) -> f32 {
 const FIRST: (f32, f32) = (0.8, 3.7);
 const LAST: f32 = 4.2;
 const BUTTON: f32 = 5.2;
-/// How long it takes to give way to the steps.
-const LEAVES: f32 = 0.55;
+/// How it gives way to the steps, in seconds: the sun has reached their mark and
+/// they begin to open, they are open, all is over.
+const OPENS: f32 = 0.8;
+const OPENED: f32 = 1.5;
+const LEAVES: f32 = 1.6;
 
 /// How far it has come.
 #[derive(Clone, Copy, Debug, Default)]
@@ -79,6 +84,25 @@ impl Intro {
     /// just as the last words come.
     fn sun(&self) -> f32 {
         smooth(2.6, 7.8, self.begun)
+    }
+
+    /// How far the Earth has sunk away, and the sun has flown, 0 to 1.
+    fn sunk(&self) -> f32 {
+        smooth(0.0, 1.15, self.gone.unwrap_or(0.0))
+    }
+
+    fn flown(&self) -> f32 {
+        smooth(0.04, OPENS + 0.04, self.gone.unwrap_or(0.0))
+    }
+
+    /// How high the Earth's edge stands, and the sun, as long as nobody leaves.
+    fn edge_height(&self) -> f32 {
+        // One rises a little oneself.
+        mix(566.0, 486.0, smooth(0.0, 8.0, self.begun))
+    }
+
+    fn sun_height(&self) -> f32 {
+        self.edge_height() + 76.0 - 128.0 * self.sun()
     }
 
     /// The first light along the edge, before the sun itself.
@@ -176,15 +200,89 @@ const LAND: [((f32, f32), (f32, f32)); 13] = [
 
 impl Draw<'_> {
     /// The whole of it, over everything drawn before.
-    pub fn intro(&mut self, at: Intro) {
-        let left = smooth(0.0, LEAVES, at.gone.unwrap_or(0.0));
-        self.s.push(RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1), 0.0, 1.0 - left);
+    ///
+    /// On leaving, the Earth sinks away while the sun flies up to the mark over
+    /// the steps and becomes its dot; from there the steps open like an eye.
+    pub fn intro(&mut self, at: Intro, step: Step) {
         self.sunrise(at);
-        // The words go first, so that they don't lie over those of the steps.
-        self.s.push(RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1), 0.0, 1.0 - smooth(0.0, 0.2, at.gone.unwrap_or(0.0)));
-        self.intro_words(at, left);
+        let Some(gone) = at.gone else { return self.intro_words(at, 0.0) };
+        let words = smooth(0.0, 0.26, gone);
+        if words < 1.0 {
+            self.s.push(RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1), 0.0, 1.0 - words);
+            self.intro_words(at, words);
+            self.s.pop();
+        }
+        if gone < OPENS {
+            return;
+        }
+        let dot = self.dot();
+        let k = ((gone - OPENS) / (OPENED - OPENS)).clamp(0.0, 1.0);
+        let k = k * k * (3.0 - 2.0 * k);
+        // As far as the corner that is furthest from the dot.
+        let r = mix(4.0, (WINDOW.0 - dot.0).hypot(WINDOW.1 - dot.1) + 8.0, k);
+        let eye = RectF::new(dot.0 - r, dot.1 - r, 2.0 * r, 2.0 * r);
+        self.s.push(eye, r, 1.0);
+        self.welcome(step);
         self.s.pop();
-        self.s.pop();
+        // Its edge is light that runs out over the window.
+        let shine = (1.0 - k).powf(0.8);
+        let color = Rgba::rgb(0xFFE3B8).mix(self.t.accent, smooth(0.0, 0.5, k));
+        for i in 0..18_u32 {
+            let far = i as f32 / 17.0;
+            let (wide, much) = (2.2 + 62.0 * far * far, if i == 0 { 0.85 } else { 0.05 * (1.0 - 0.6 * far) });
+            let r = r + wide / 2.0;
+            self.s.stroke(RectF::new(dot.0 - r, dot.1 - r, 2.0 * r, 2.0 * r), r, wide, color.alpha(much * shine));
+        }
+        self.sun_flies(at);
+    }
+
+    /// The dot in the mark over the steps.
+    fn dot(&self) -> (f32, f32, f32) {
+        (MARK.right() - MARK.h / 2.0, MARK.cy(), MARK.h * 0.2)
+    }
+
+    /// Where the sun is on its way to the dot at `k` of it, and how large.
+    fn flight(&self, from: f32, k: f32) -> (f32, f32, f32) {
+        let dot = self.dot();
+        let (a, b, c) = ((1.0 - k) * (1.0 - k), 2.0 * k * (1.0 - k), k * k);
+        (WINDOW.0 / 2.0 * a + 372.0 * b + dot.0 * c, from * a + 6.0 * b + dot.1 * c, dot.2 + (SUN - dot.2) * (1.0 - k).powf(1.35))
+    }
+
+    /// The sun as it flies, with light trailing behind it.
+    fn sun_flies(&mut self, at: Intro) {
+        let k = at.flown();
+        let from = at.sun_height();
+        let (x, y, r) = self.flight(from, k);
+        let color = Rgba::rgb(0xFFFBF0).mix(readable_on(self.t.accent, Rgba::BLACK), smooth(0.7, 1.0, k));
+        let lag = Intro { gone: at.gone.map(|g| g - 0.17), ..at }.flown();
+        if k - lag > 0.004 {
+            let mut sides = (Vec::new(), Vec::new());
+            for i in 0..=16 {
+                let u = i as f32 / 16.0;
+                let here = mix(k, lag, u);
+                let (p, q) = (self.flight(from, here), self.flight(from, (here + 0.004).min(1.004)));
+                let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+                let n = dx.hypot(dy).max(1e-4);
+                let wide = r * 0.92 * (1.0 - u).powf(0.8);
+                sides.0.push((p.0 - dy / n * wide, p.1 + dx / n * wide));
+                sides.1.push((p.0 + dy / n * wide, p.1 - dx / n * wide));
+            }
+            sides.1.reverse();
+            let mut tail: Vec<Seg> = sides.0.into_iter().chain(sides.1).map(Seg::Line).collect();
+            if let Seg::Line(p) = tail[0] {
+                tail[0] = Seg::Move(p);
+            }
+            tail.push(Seg::Close);
+            let end = self.flight(from, lag);
+            self.s.area(Path(tail), Paint::Linear { from: (x, y), to: (end.0, end.1), a: Rgba::rgb(0xFFE2B0).alpha(0.6), b: Rgba::rgb(0xFF9E78).alpha(0.0) });
+        }
+        // Its light lands with it, swells once and goes.
+        let landed = smooth(OPENS - 0.05, LEAVES, at.gone.unwrap_or(0.0));
+        for (wide, much) in [(5.0, 0.22), (3.6, 0.3), (2.4, 0.5), (1.6, 0.6)] {
+            let glow = r * wide * mix(1.0, 3.2, k) + 40.0 * landed;
+            self.s.circle(x, y, glow, Paint::Glow { at: (x, y), r: glow, color: Rgba::rgb(0xFFD9A4).mix(color, k).alpha(much * (1.0 - landed)) });
+        }
+        self.s.circle(x, y, r, color);
     }
 
     fn intro_words(&mut self, at: Intro, left: f32) {
@@ -248,10 +346,10 @@ impl Draw<'_> {
         let (w, h) = WINDOW;
         let (up, dawn, t) = (at.sun(), at.dawn(), at.begun);
         let x = w / 2.0;
-        // One rises a little oneself.
-        let globe = Globe { top: mix(566.0, 486.0, smooth(0.0, 8.0, t)), turned: 0.012 * t };
+        let globe = Globe { top: at.edge_height() + 330.0 * at.sunk(), turned: 0.012 * t };
         let top = globe.top;
-        let sun = top + 76.0 - 128.0 * up;
+        let flown = at.flown();
+        let (sx, sun, _) = self.flight(at.sun_height(), flown);
         // How much of the sun is out, and the flash as it breaks over the edge.
         let out = smooth(top + SUN, top - SUN, sun);
         let flash = out * (1.0 - smooth(4.6, 7.6, t));
@@ -268,7 +366,7 @@ impl Draw<'_> {
                 b: Rgba::rgb(0x060A1A).mix(Rgba::rgb(0x1C3A78), 0.35 * dawn + 0.65 * up),
             },
         );
-        self.stars(at, top);
+        self.stars(at);
         // What the sun lights up around it, warm near it and blue further out.
         for (r, color, much) in [
             (660.0, 0x3E7BE0, 0.10 * dawn + 0.22 * up),
@@ -277,7 +375,12 @@ impl Draw<'_> {
             (165.0, 0xFFD6A0, 0.55 * out),
             (84.0, 0xFFF6E0, 0.85 * out),
         ] {
-            self.s.circle(x, sun, r, Paint::Glow { at: (x, sun), r, color: Rgba::rgb(color).alpha(much) });
+            let much = much * (1.0 - flown);
+            self.s.circle(sx, sun, r, Paint::Glow { at: (sx, sun), r, color: Rgba::rgb(color).alpha(much) });
+        }
+        // On leaving, space turns into the ground of the steps.
+        if flown > 0.0 {
+            self.s.fill(RectF::new(0.0, 0.0, w, h), 0.0, self.t.tint.alpha(0.55 * smooth(0.35, 1.0, flown)));
         }
 
         // The air: thin, blue, brightest where the sun is about to be.
@@ -290,7 +393,12 @@ impl Draw<'_> {
             self.s.path(globe.edge(thick / 2.0), thick, glow(color, (0.024 + 0.034 * (1.0 - k)) * (0.12 + 0.88 * dawn), spread * (0.7 + 0.6 * scattered(i + 900))));
         }
 
-        self.s.circle(x, sun, SUN, Rgba::rgb(0xFFFBF0));
+        match at.gone {
+            None => self.s.circle(x, sun, SUN, Rgba::rgb(0xFFFBF0)),
+            // Later it is drawn over the steps.
+            Some(g) if g < OPENS => self.sun_flies(at),
+            Some(_) => {}
+        }
         self.earth(&globe, at, spread);
 
         // Haze over the ground towards the edge, then the bright edge itself.
@@ -305,28 +413,29 @@ impl Draw<'_> {
         self.s.path(globe.edge(0.6), 3.6, glow(0xFFB26B, dawn * dawn, mix(60.0, 300.0, dawn)));
 
         // Its glare, over everything as in an eye.
+        let (out, flash) = (out * (1.0 - flown).powi(2), flash * (1.0 - flown).powi(2));
         if out > 0.0 {
             let shown = sun.min(top - 2.0);
             let turn = 0.05 * (t * 0.35).sin();
             for i in 0..18_u32 {
                 let a = i as f32 / 18.0 * TAU + turn;
                 let long = [205.0, 120.0, 150.0][i as usize % 3] * (0.82 + 0.18 * (t * 0.8 + i as f32 * 1.9).sin()) * mix(0.45, 1.0, out) * (1.0 + 0.35 * flash);
-                let tip = (x + a.cos() * long, shown + a.sin() * long);
-                let (sx, sy) = (-a.sin() * 2.0, a.cos() * 2.0);
-                let ray = Path(vec![Seg::Move((x + sx, shown + sy)), Seg::Line(tip), Seg::Line((x - sx, shown - sy)), Seg::Close]);
-                self.s.area(ray, Paint::Glow { at: (x, shown), r: long, color: day.alpha(0.26 * out + 0.24 * flash) });
+                let tip = (sx + a.cos() * long, shown + a.sin() * long);
+                let (ax, ay) = (-a.sin() * 2.0, a.cos() * 2.0);
+                let ray = Path(vec![Seg::Move((sx + ax, shown + ay)), Seg::Line(tip), Seg::Line((sx - ax, shown - ay)), Seg::Close]);
+                self.s.area(ray, Paint::Glow { at: (sx, shown), r: long, color: day.alpha(0.26 * out + 0.24 * flash) });
             }
             // A streak of light to both sides.
             for (long, thick, much) in [(430.0, 1.4, 0.5), (300.0, 4.0, 0.22), (170.0, 9.0, 0.14)] {
                 let long = long * (0.7 + 0.5 * flash + 0.3 * out);
                 self.s.fill(
-                    RectF::new(x - long, shown - thick / 2.0, long * 2.0, thick),
+                    RectF::new(sx - long, shown - thick / 2.0, long * 2.0, thick),
                     thick / 2.0,
-                    Paint::Glow { at: (x, shown), r: long, color: day.alpha(much * (0.45 * out + flash).min(1.0)) },
+                    Paint::Glow { at: (sx, shown), r: long, color: day.alpha(much * (0.45 * out + flash).min(1.0)) },
                 );
             }
             let r = 60.0 + 90.0 * flash;
-            self.s.circle(x, shown, r, Paint::Glow { at: (x, shown), r, color: Rgba::WHITE.alpha(0.55 * out + 0.35 * flash) });
+            self.s.circle(sx, shown, r, Paint::Glow { at: (sx, shown), r, color: Rgba::WHITE.alpha(0.55 * out + 0.35 * flash) });
         }
         // Out of the dark, once.
         let dark = 1.0 - smooth(0.0, 1.4, t);
@@ -335,16 +444,18 @@ impl Draw<'_> {
         }
     }
 
-    fn stars(&mut self, at: Intro, top: f32) {
+    fn stars(&mut self, at: Intro) {
         let (w, t) = (WINDOW.0, at.begun);
         // They pale before the sun and don't quite go: this is space.
         let much = 1.0 - 0.72 * at.sun();
         for i in 0..STARS {
-            let (x, y, size) = (scattered(i * 3 + 1) * w, scattered(i * 3 + 2) * (top + 70.0) + 3.0 * at.sun(), scattered(i * 3 + 3));
+            let (x, y, size) = (scattered(i * 3 + 1) * w, scattered(i * 3 + 2) * (at.edge_height() + 70.0) + 3.0 * at.sun(), scattered(i * 3 + 3));
             if (190.0..750.0).contains(&x) && (90.0..330.0).contains(&y) {
                 // Not between the words.
                 continue;
             }
+            // They fall behind as one looks up, the near ones faster.
+            let y = y + (50.0 + 170.0 * size) * at.sunk();
             let twinkle = 0.66 + 0.34 * (t * (0.5 + size) + size * TAU * 4.0).sin();
             let comes = smooth(0.0, 0.9, t - 0.2 - 1.7 * scattered(i + 500));
             let color = if i % 5 == 0 { Rgba::rgb(0xBFD4FF) } else { Rgba::WHITE };

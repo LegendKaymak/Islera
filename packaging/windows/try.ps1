@@ -113,7 +113,8 @@ Picture '0-before'
 Remove-Item "$dir\data" -Recurse -Force -ErrorAction SilentlyContinue
 $p = Start-Process $exe -PassThru
 foreach ($i in 1..6) { Start-Sleep -Milliseconds 1300; Picture "1-intro-$i" }
-[Desk]::Keys(0x0D); Start-Sleep 2; Picture '1-welcome'
+[Desk]::Keys(0x0D); foreach ($i in 1..4) { Start-Sleep -Milliseconds 150; Picture "1-leaves-$i" }
+Start-Sleep 2; Picture '1-welcome'
 Stop-Islera 'welcome' $p
 
 # Everything once, and a minute of rest for the note of what it uses.

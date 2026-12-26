@@ -76,6 +76,8 @@ pub fn night(t: &Theme) -> Theme {
 
 const PAD: f32 = 44.0;
 const FROM: f32 = 154.0;
+/// The mark at the upper left.
+pub const MARK: RectF = RectF { x: PAD, y: 31.0, w: 40.0, h: 18.0 };
 
 impl Draw<'_> {
     pub fn welcome(&mut self, step: Step) {
@@ -84,7 +86,7 @@ impl Draw<'_> {
         let all = RectF::new(0.0, 0.0, w, h);
         self.s.fill(all, 0.0, t.tint);
 
-        self.mark(RectF::new(PAD, 31.0, 40.0, 18.0));
+        self.mark(MARK);
         self.s.text(self.tr.get("wel.title"), RectF::new(PAD + 52.0, 26.0, 220.0, 28.0), TextStyle::new(14.0, 600), t.ink);
         // Where one is, by name: done ones carry a tick, the next ones wait.
         let names: Vec<(Step, &str, f32)> = Step::ALL.into_iter().map(|s| (s, self.tr.get(s.short()), 0.0)).collect();

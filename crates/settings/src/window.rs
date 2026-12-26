@@ -441,11 +441,9 @@ impl Settings {
         };
         if let Some(step) = self.welcome {
             let intro = self.intro.map(|i| if self.alive { i } else { Intro::still() });
-            if intro.is_none_or(|i| i.leaves()) {
-                d.welcome(step);
-            }
-            if let Some(i) = intro {
-                d.intro(i);
+            match intro {
+                Some(i) => d.intro(i, step),
+                None => d.welcome(step),
             }
             if let Some(h) = self.focus.and_then(|f| d.hits.get(f)) {
                 d.s.stroke(h.rect.inset(-3.0), 12.0, 2.0, t.accent);
@@ -1145,7 +1143,7 @@ mod tests {
             let r = o.s.hits[0].rect;
             assert!(r.x >= 0.0 && r.right() <= WINDOW.0 && r.bottom() <= WINDOW.1);
             assert_eq!(o.s.key(Key::Enter, &mut o.c), Some(Change::Look));
-            for _ in 0..60 {
+            for _ in 0..110 {
                 o.s.step(1.0 / 60.0, &o.c, true);
                 o.draw();
             }

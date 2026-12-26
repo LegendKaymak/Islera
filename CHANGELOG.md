@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.2
+
+- From the sunrise to setup in one movement: the Earth sinks away, the sun flies
+  up and becomes the dot in Islera's mark, and setup opens from there in a ring
+  of light. Skipping early does the same.
+
 ## 2.9.1
 
 - What is seen before setup is a sunrise over the Earth now, without the boat and

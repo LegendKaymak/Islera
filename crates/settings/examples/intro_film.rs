@@ -17,7 +17,7 @@ use hdx_settings::{Key, Settings, WINDOW};
 use tiny_skia::Pixmap;
 
 const SCALE: f32 = 1.5;
-/// Seconds before Enter, and after it.
+/// Seconds before Enter, unless a fifth argument says so, and after it.
 const STAY: [f32; 2] = [10.5, 3.0];
 
 fn main() {
@@ -33,7 +33,8 @@ fn main() {
     let mut out = std::io::stdout().lock();
     let mut m = Pixmap::new((WINDOW.0 * SCALE) as u32, (WINDOW.1 * SCALE) as u32).unwrap();
     let mut n = 0;
-    for stay in STAY {
+    let wait = args.get(5).and_then(|a| a.parse().ok()).unwrap_or(STAY[0]);
+    for stay in [wait, STAY[1]] {
         let frames = (stay * 30.0) as usize;
         for _ in 0..frames {
             s.step(1.0 / 30.0, &c, true);
