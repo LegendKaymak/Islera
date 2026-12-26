@@ -490,10 +490,12 @@ pub struct Performance {
 }
 
 impl Performance {
+    /// The most pictures a second, while something moves. It is always a whole
+    /// part of what the screen shows.
     pub fn fps(&self) -> u32 {
         match self.profile {
-            Profile::Balanced => 60,
-            Profile::Smooth => 120,
+            Profile::Balanced => 144,
+            Profile::Smooth => 500,
             Profile::BatterySaver | Profile::LowEnd => 30,
         }
     }

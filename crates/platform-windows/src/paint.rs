@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::mem::ManuallyDrop;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use hdx_core::{RectF, Rgba};
@@ -48,6 +49,13 @@ impl Cut<'_> {
     pub const WHOLE: Cut<'static> = Cut { outline: None, seen: 1.0 };
 }
 
+/// A soft layer: what it shows, at how many pixels to a unit.
+pub struct Soft {
+    pub cmds: Arc<Vec<Cmd>>,
+    pub scale: f32,
+    pub picture: ID2D1Bitmap1,
+}
+
 /// What outlives a single picture.
 pub struct Resources {
     formats: HashMap<FormatKey, IDWriteTextFormat>,
@@ -75,6 +83,10 @@ impl Resources {
         Ok(Self { formats: HashMap::new(), bitmaps: HashMap::new(), stops: HashMap::new(), pen, font: String::new() })
     }
 
+    pub fn font(&self) -> &str {
+        &self.font
+    }
+
     pub fn set_font(&mut self, name: &str) {
         if name != self.font {
             self.font = name.into();
@@ -99,6 +111,10 @@ pub struct Painter<'a> {
     dwrite: &'a IDWriteFactory,
     res: &'a mut Resources,
     pushed: Vec<Pushed>,
+    /// Only what reaches into this is drawn, in units; everything without it.
+    pub only: Option<RectF>,
+    /// The soft layers of the scene, drawn already.
+    pub soft: &'a [Soft],
 }
 
 fn color(c: Rgba) -> D2D1_COLOR_F {
@@ -134,14 +150,29 @@ impl<'a> Painter<'a> {
             // ClearType needs to know what is behind; here that is the desktop.
             ctx.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
-        Ok(Self { ctx, factory, dwrite, res, pushed: Vec::new() })
+        Ok(Self { ctx, factory, dwrite, res, pushed: Vec::new(), only: None, soft: &[] })
     }
 
     pub fn scene(&mut self, cmds: &[Cmd], images: &Images) -> Result<()> {
         self.res.bitmaps.retain(|id, _| images.get(*id).is_some());
         // One thing that can't be drawn is left out; it is no reason to begin
         // everything anew, unless the graphics card itself is gone.
-        let drawn = cmds.iter().try_for_each(|c| match self.cmd(c, images) {
+        let (only, mut left_out) = (self.only, 0_u32);
+        let seen = cmds.iter().filter(|c| {
+            let Some(only) = only else { return true };
+            match c {
+                // All that is within a cut is cut to it.
+                Cmd::Push { .. } if left_out > 0 => left_out += 1,
+                Cmd::Push { rect, .. } if !rect.touches(&only) => left_out = 1,
+                Cmd::Pop if left_out > 0 => {
+                    left_out -= 1;
+                    return false;
+                }
+                _ => {}
+            }
+            left_out == 0 && c.reach().is_none_or(|r| r.touches(&only))
+        });
+        let drawn = seen.collect::<Vec<_>>().into_iter().try_for_each(|c| match self.cmd(c, images) {
             Err(e) if !is_lost(&e) => {
                 static TOLD: AtomicBool = AtomicBool::new(false);
                 if !TOLD.swap(true, Ordering::Relaxed) {
@@ -282,6 +313,12 @@ impl<'a> Painter<'a> {
                 }
                 Cmd::Push { rect, radius, opacity } => self.push(*rect, *radius, *opacity)?,
                 Cmd::Pop => self.pop(),
+                Cmd::Soft { rect: r, cmds } => {
+                    let Some(s) = self.soft.iter().find(|s| Arc::ptr_eq(&s.cmds, cmds)) else { return Ok(()) };
+                    let size = s.picture.GetPixelSize();
+                    let to = RectF::new(r.x, r.y, size.width as f32 / s.scale, size.height as f32 / s.scale);
+                    self.ctx.DrawBitmap(&s.picture, Some(&rect(to)), 1.0, D2D1_INTERPOLATION_MODE_LINEAR, None, None);
+                }
             }
         }
         Ok(())

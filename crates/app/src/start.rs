@@ -9,12 +9,13 @@ use hdx_core::i18n::Tr;
 use hdx_core::theme::{Backdrop, Found, Theme};
 use hdx_core::{RectF, RectI};
 use hdx_island::{Answer, Key, Start, StartEffect, StartModel};
+use hdx_platform_windows::beat::Beat;
 use hdx_platform_windows::desktop::Display;
 use hdx_platform_windows::graphics::{Canvas, Glass, Graphics, How};
 use hdx_platform_windows::liquid::{self, Liquid};
 use hdx_platform_windows::log::Work;
 use hdx_platform_windows::window::{self, Event, IslandWindows};
-use hdx_platform_windows::{Handle, Post, Result, icons};
+use hdx_platform_windows::{Handle, Post, Result, icons, log};
 use hdx_renderer::path::Shape;
 use hdx_renderer::{Images, Picture, Scene};
 
@@ -268,17 +269,20 @@ impl StartPart {
 
     /// Draws a frame when one is due; when the next one is.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, g: &mut Graphics, images: &Images, cfg: &Config, theme: &Theme, tr: Tr, frame: Duration, now: u64) -> Result<Option<Duration>> {
+    pub fn draw(&mut self, g: &mut Graphics, images: &Images, cfg: &Config, theme: &Theme, tr: Tr, beat: Beat, now: u64) -> Result<Option<Duration>> {
         if !self.on && self.reveal == 0.0 {
             self.windows.show(false);
             self.moving = false;
             return Ok(None);
         }
         let since = self.last.elapsed();
-        if self.moving && since + Duration::from_micros(700) < frame {
-            return Ok(Some(frame - since));
+        if self.moving {
+            if !beat.due(since) {
+                return Ok(Some(Duration::ZERO));
+            }
+            log::pace(since, beat.frame);
         }
-        let dt = if self.moving { since.as_secs_f32().min(0.05) } else { frame.as_secs_f32() };
+        let dt = if self.moving { beat.step(since).min(0.05) } else { beat.period.as_secs_f32() };
         self.last = Instant::now();
         self.moving = self.start.step(dt, cfg, cfg.motion.enabled);
 
@@ -322,7 +326,7 @@ impl StartPart {
             return Ok(None);
         }
         self.moving |= self.start.restless();
-        Ok(if self.moving { Some(frame.saturating_sub(self.last.elapsed())) } else { bent.then(|| Duration::from_millis(self.sampling.remaining(now).max(1))) })
+        Ok(if self.moving { Some(Duration::ZERO) } else { bent.then(|| Duration::from_millis(self.sampling.remaining(now).max(1))) })
     }
 
     /// Above the dock.

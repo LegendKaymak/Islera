@@ -264,12 +264,14 @@ impl Draw<'_> {
             b: accent.mix(gold, 0.35 * (1.0 - k)).alpha(much),
         };
         let shine = (1.0 - k).powf(0.7);
+        let soft = self.s.cmds.len();
         for i in 0..22_u32 {
             let far = i as f32 / 21.0;
             let wide = 2.0 + 88.0 * far * far;
             let r = r + wide / 2.0;
             self.s.stroke(ring(r), r, wide, across(r, 0.055 * (1.0 - 0.6 * far) * shine));
         }
+        self.s.soft(soft, RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1));
         // Light splits a little at the edge.
         for (off, wide, color, much) in [(9.0, 1.4, 0x6FA8FF, 0.5), (4.5, 1.2, 0xFF8FC0, 0.45)] {
             let r = r + off * (0.4 + k);
@@ -477,6 +479,8 @@ impl Draw<'_> {
             },
         );
         self.stars(at);
+        let all = RectF::new(0.0, 0.0, w, h);
+        let soft = self.s.cmds.len();
         // What the sun lights up around it, warm near it and blue further out.
         for (r, color, much) in [
             (660.0, 0x3E7BE0, 0.10 * dawn + 0.22 * up),
@@ -503,13 +507,15 @@ impl Draw<'_> {
             self.s.path(globe.edge(thick / 2.0), thick, glow(color, (0.024 + 0.034 * (1.0 - k)) * (0.12 + 0.88 * dawn), spread * (0.7 + 0.6 * scattered(i + 900))));
         }
 
+        self.s.soft(soft, all);
+
         match at.gone {
             None => self.s.circle(x, sun, SUN, Rgba::rgb(0xFFFBF0)),
             // Later it is drawn over the steps.
             Some(g) if g < OPENS => self.sun_flies(at),
             Some(_) => {}
         }
-        self.earth(&globe, at, spread);
+        let soft = self.earth(&globe, at, spread);
 
         // Haze over the ground towards the edge, then the bright edge itself.
         for i in 0..12_u32 {
@@ -517,6 +523,7 @@ impl Draw<'_> {
             let thick = 1.5 + 34.0 * k * k;
             self.s.path(globe.edge(-thick / 2.0), thick, glow(0x6FB8FF, 0.075 * (0.1 + 0.9 * dawn), spread * (0.7 + 0.6 * scattered(i + 950))));
         }
+        self.s.soft(soft, all);
         self.s.path(globe.edge(0.0), 3.4, glow(0x7CC4FF, 0.12 + 0.6 * dawn, spread * 1.05));
         self.s.path(globe.edge(0.2), 1.6, glow(0xF2FBFF, 0.9 * dawn, spread * 0.8));
         // Red and gold right where it comes up.
@@ -614,7 +621,9 @@ impl Draw<'_> {
     }
 
     /// Sea, land, the lights of its cities where it is still night, clouds.
-    fn earth(&mut self, globe: &Globe, at: Intro, spread: f32) {
+    /// Tells from which command on the clouds are.
+    fn earth(&mut self, globe: &Globe, at: Intro, spread: f32) -> usize {
+        let soft = self.s.cmds.len();
         let (up, dawn, t) = (at.sun(), at.dawn(), at.begun);
         let (x, top) = (WINDOW.0 / 2.0, globe.top);
         let light = |color: u32, much: f32, r: f32| Paint::Glow { at: (x, top - 10.0), r, color: Rgba::rgb(color).alpha(much) };
@@ -642,6 +651,7 @@ impl Draw<'_> {
         // The sun on the water below it.
         let shine = smooth(0.3, 0.9, up);
         self.s.circle(x, top + EARTH, EARTH, Paint::Glow { at: (x, top), r: 150.0, color: Rgba::rgb(0xFFE6BC).alpha(0.5 * shine) });
+        self.s.soft(soft, RectF::new(0.0, 0.0, WINDOW.0, WINDOW.1));
         for i in 0..22_u32 {
             let k = (i as f32 + 0.5) / 22.0;
             let blink = 0.5 + 0.5 * (t * (0.8 + scattered(i + 40)) + scattered(i + 70) * TAU).sin();
@@ -686,25 +696,26 @@ impl Draw<'_> {
             }
         }
 
+        let clouds = self.s.cmds.len();
         // Clouds, each layer smaller and brighter than the one below it, with a
         // shadow on the ground.
         for (k, shift, night, day) in [(1.15, 0.012, 0.0, 0.0), (1.0, 0.0, 0.07, 0.42), (0.66, -0.003, 0.06, 0.6)] {
-            let mut clouds = Path::default();
+            let mut puffs = Path::default();
             for i in 0..21_u32 {
                 let m = i * 11 + 400;
                 // They drift a little of their own.
                 let side = (scattered(m) - 0.5) * 1.15 + 0.004 * t.min(60.0) * (0.3 + scattered(m + 3));
                 let down = globe.down(i as f32 / 21.0 * 1.3 + 0.05 * scattered(m + 1)) + shift;
                 let size = 0.5 + 0.8 * scattered(m + 2);
-                globe.cloud(&mut clouds, (side, down), (0.12 * size, 0.017 * size), k, m);
+                globe.cloud(&mut puffs, (side, down), (0.12 * size, 0.017 * size), k, m);
             }
             if day == 0.0 {
-                self.s.area(clouds, light(0x061430, 0.22 * up, reach));
+                self.s.area(puffs, light(0x061430, 0.22 * up, reach));
                 continue;
             }
-            self.s.area(clouds.clone(), Rgba::rgb(0x8FA6D8).alpha(night));
-            self.s.area(clouds.clone(), light(0xF7FAFF, day * up, spread.min(reach * 1.4)));
-            self.s.area(clouds, light(0xFFC592, 0.4 * dawn, mix(60.0, 240.0, dawn)));
+            self.s.area(puffs.clone(), Rgba::rgb(0x8FA6D8).alpha(night));
+            self.s.area(puffs.clone(), light(0xF7FAFF, day * up, spread.min(reach * 1.4)));
+            self.s.area(puffs, light(0xFFC592, 0.4 * dawn, mix(60.0, 240.0, dawn)));
         }
         // Night keeps the lower corners.
         let foot = WINDOW.1 - 90.0;
@@ -713,5 +724,6 @@ impl Draw<'_> {
             0.0,
             Paint::Linear { from: (0.0, foot), to: (0.0, WINDOW.1), a: Rgba::rgb(0x03060F).alpha(0.0), b: Rgba::rgb(0x03060F).alpha(0.6) },
         );
+        clouds
     }
 }

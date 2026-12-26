@@ -187,6 +187,15 @@ pub fn draw(scene: &Scene, images: &Images, fonts: &Fonts, onto: &mut Pixmap, sc
             Cmd::Push { rect, radius, opacity } => {
                 layers.push(Layer { map: Pixmap::new(w, h).expect("a layer"), rect: *rect, radius: *radius, opacity: *opacity });
             }
+            Cmd::Soft { rect, cmds } => {
+                let half = scale / 2.0;
+                let mut m = Pixmap::new((rect.w * half).ceil() as u32, (rect.h * half).ceil() as u32).expect("a layer");
+                let mut own = Scene { cmds: cmds.to_vec() };
+                own.shift(0, -rect.x, -rect.y);
+                draw(&own, images, fonts, &mut m, half);
+                let how = PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() };
+                top.draw_pixmap(0, 0, m.as_ref(), &how, Transform::from_row(2.0, 0.0, 0.0, 2.0, rect.x * scale, rect.y * scale), None);
+            }
             Cmd::Pop => {
                 if layers.len() < 2 {
                     continue;

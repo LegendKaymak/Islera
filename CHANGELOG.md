@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.11.0
+
+- Everything moves at the pace of the screen, on 144 Hz too, and no longer at
+  60 pictures a second counted by itself.
+- Of a picture only the part that has changed is drawn: while a song plays,
+  about a twentieth of what it was.
+- What draws is the chip the main screen is plugged into.
+- The intro costs half as much; its light, land and clouds are soft layers of
+  half the size.
+- Windows 10: no blur behind the windows any more, which made everything in
+  front of it slow. Glass themes are solid there.
+- The log says which chip draws and how many pictures came late.
+
 ## 2.10.0
 
 - Windows 10 (22H2). The title bar of settings and setup is dark there too, the

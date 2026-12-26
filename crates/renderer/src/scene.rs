@@ -123,6 +123,13 @@ pub enum Cmd {
         opacity: f32,
     },
     Pop,
+    /// Many soft things over each other within `rect`, such as light and
+    /// haze: drawn at half the size and put in as one picture, which costs a
+    /// quarter. Without words or pictures.
+    Soft {
+        rect: RectF,
+        cmds: Arc<Vec<Cmd>>,
+    },
 }
 
 impl Cmd {
@@ -147,7 +154,54 @@ impl Cmd {
             Cmd::Image { id, rect: r, radius } => Cmd::Image { id: *id, rect: rect(r), radius: radius * k },
             Cmd::Push { rect: r, radius, opacity } => Cmd::Push { rect: rect(r), radius: radius * k, opacity: *opacity },
             Cmd::Pop => Cmd::Pop,
+            Cmd::Soft { rect: r, cmds } => Cmd::Soft { rect: rect(r), cmds: Arc::new(cmds.iter().map(|c| c.placed(k, x, y)).collect()) },
         }
+    }
+}
+
+/// The part of a picture in which `new` looks different from `old`; `None`
+/// where that can't be said. What stands around it doesn't have to be drawn
+/// again, nor shown again by the compositor.
+pub fn changed(old: &[Cmd], new: &[Cmd]) -> Option<RectF> {
+    let same = |a: &Cmd, b: &Cmd| a == b;
+    let head = old.iter().zip(new).take_while(|(a, b)| same(a, b)).count();
+    let (a, b) = (&old[head..], &new[head..]);
+    let tail = a.iter().rev().zip(b.iter().rev()).take_while(|(a, b)| same(a, b)).count();
+    let (a, b) = (&a[..a.len() - tail], &b[..b.len() - tail]);
+    let mut all: Option<RectF> = None;
+    for half in [a, b] {
+        let mut open = 0_i32;
+        for c in half {
+            match c {
+                // One that has changed takes along all it holds, and that is
+                // cut to it.
+                Cmd::Push { .. } => open += 1,
+                Cmd::Pop => open -= 1,
+                _ => {}
+            }
+            let Some(r) = c.reach() else { continue };
+            all = Some(all.map_or(r, |u| u.union(&r)));
+        }
+        // The end of something that began in the part that is the same: what
+        // follows belongs elsewhere now.
+        if open < 0 {
+            return None;
+        }
+    }
+    all
+}
+
+impl Cmd {
+    /// Everything it may draw on, generously; nothing for a `Pop`.
+    pub fn reach(&self) -> Option<RectF> {
+        Some(match self {
+            Cmd::Fill { rect, .. } | Cmd::Stroke { rect, .. } | Cmd::Image { rect, .. } | Cmd::Push { rect, .. } | Cmd::Soft { rect, .. } => *rect,
+            Cmd::FillPath { path, .. } => path.bounds(),
+            Cmd::StrokePath { path, width, .. } => path.bounds().inset(-width),
+            // Letters reach over their lines, and some over their place.
+            Cmd::Text { rect, style, .. } | Cmd::Field { rect, style, .. } => rect.inset(-style.size),
+            Cmd::Pop => return None,
+        })
     }
 }
 
@@ -234,6 +288,12 @@ impl Scene {
 
     pub fn push(&mut self, rect: RectF, radius: f32, opacity: f32) {
         self.cmds.push(Cmd::Push { rect, radius, opacity });
+    }
+
+    /// What was drawn from the command `from` on becomes one soft layer.
+    pub fn soft(&mut self, from: usize, rect: RectF) {
+        let cmds = Arc::new(self.cmds.split_off(from));
+        self.cmds.push(Cmd::Soft { rect, cmds });
     }
 
     pub fn pop(&mut self) {
@@ -751,5 +811,29 @@ mod tests {
             s
         };
         assert_eq!(build(), build());
+    }
+
+    #[test]
+    fn only_what_changed_is_drawn_again() {
+        let r = |x: f32| RectF::new(x, 0.0, 10.0, 10.0);
+        let c = Rgba(1, 2, 3, 255);
+        let mut a = Scene::default();
+        a.fill(RectF::new(0.0, 0.0, 500.0, 100.0), 0.0, c);
+        a.fill(r(50.0), 0.0, c);
+        a.fill(r(400.0), 0.0, c);
+        let mut b = a.clone();
+        assert_eq!(changed(&a.cmds, &b.cmds), None);
+        b.cmds[1] = Cmd::Fill { rect: r(60.0), radius: 0.0, paint: c.into() };
+        assert_eq!(changed(&a.cmds, &b.cmds), Some(RectF::new(50.0, 0.0, 20.0, 10.0)));
+        // More of it than before.
+        b.cmds.insert(2, Cmd::Fill { rect: r(80.0), radius: 0.0, paint: c.into() });
+        assert_eq!(changed(&a.cmds, &b.cmds), Some(RectF::new(50.0, 0.0, 40.0, 10.0)));
+        // A cut that fades takes along what it holds.
+        let within = |o: f32| [Cmd::Push { rect: RectF::new(0.0, 0.0, 300.0, 50.0), radius: 0.0, opacity: o }, a.cmds[1].clone(), Cmd::Pop];
+        assert_eq!(changed(&within(1.0), &within(0.5)), Some(RectF::new(0.0, 0.0, 300.0, 50.0)));
+        // One that ends elsewhere can't be told.
+        let mut early = within(1.0).to_vec();
+        early.swap(1, 2);
+        assert_eq!(changed(&within(1.0), &early), None);
     }
 }

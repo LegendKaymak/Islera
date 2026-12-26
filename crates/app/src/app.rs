@@ -22,6 +22,7 @@ use hdx_island::{
     PanelKind, Peek, Process, Shelved, StartEffect, Status, Switch, Told, Volume, Wall, find_in,
 };
 use hdx_platform_windows::audio::Audio;
+use hdx_platform_windows::beat::{Beat, Beats};
 use hdx_platform_windows::desktop::{self, Display};
 use hdx_platform_windows::finder::{self, Thing, What};
 use hdx_platform_windows::frames::Counter;
@@ -130,6 +131,7 @@ struct App {
     canvas: Canvas,
     drawn: Option<Frame>,
     last_frame: Instant,
+    beats: Beats,
     moving: bool,
 
     liquid: Liquid,
@@ -395,6 +397,7 @@ fn run(dir: PathBuf, wants_settings: bool, started: Instant) -> Result<()> {
             continue;
         }
         match next {
+            Some(Duration::ZERO) => pump.wait_frame(app.beats.wait()),
             Some(next) => pump.wait_frame((next.as_micros() as u64).min(app.wake_in().saturating_mul(1_000))),
             None => pump.wait(app.wake_in()),
         }
@@ -442,6 +445,7 @@ impl App {
             canvas,
             drawn: None,
             last_frame: Instant::now(),
+            beats: Beats::default(),
             moving: false,
             liquid: Liquid::default(),
             shelf_pending: Vec::new(),
@@ -575,7 +579,7 @@ impl App {
 
     /// Windows' own switches that count here.
     fn read_windows(&mut self) {
-        self.glass = system::transparency_on();
+        self.glass = system::blurs();
         self.moves = system::animations_on();
         self.found.system = desktop::accent();
         if self.cfg.appearance.accent == AccentSource::Wallpaper {
@@ -2950,17 +2954,17 @@ impl App {
         ms
     }
 
-    /// Draws what has changed. While something moves, how long until the
-    /// next frame is due.
+    /// Draws what has changed. How long until there is more to draw; zero is
+    /// the screen's next picture, while something moves.
     fn draw(&mut self) -> Option<Duration> {
-        let frame = Duration::from_micros(1_000_000 / u64::from(self.cfg.performance.fps()));
+        let beat = self.beats.look(self.cfg.performance.fps());
         if self.broken {
             self.start_over(&hdx_platform_windows::Error::empty());
             if self.broken {
                 return Some(Duration::from_millis(200));
             }
         }
-        let mut busy = self.draw_settings(frame).unwrap_or_else(|e| {
+        let mut busy = self.draw_settings(beat).unwrap_or_else(|e| {
             self.start_over(&e);
             None
         });
@@ -2972,7 +2976,7 @@ impl App {
             d.stay(menu || start || panel, menu || start || panel, start);
             let news = self.told_seen.zip(self.notices.as_ref().and_then(|n| n.first())).is_some_and(|(seen, n)| n.at > seen);
             d.status(self.cfg.dock.status.then(|| Status { news, ..Status::of(&self.model, &self.cfg, self.tr) }));
-            match d.draw(&mut self.graphics, &self.images, &self.cfg, &self.themes, self.tr, self.dock_display, hide, frame, system::now()) {
+            match d.draw(&mut self.graphics, &self.images, &self.cfg, &self.themes, self.tr, self.dock_display, hide, beat, system::now()) {
                 Ok(next) => busy = busy.into_iter().chain(next).min(),
                 // It must not take the island along: what fails again and again
                 // stands aside, and Windows' taskbar comes back.
@@ -2993,7 +2997,7 @@ impl App {
                 s.close(false);
             }
             let theme = self.themes[usize::from(s.bright())];
-            match s.draw(&mut self.graphics, &self.images, &self.cfg, &theme, self.tr, frame, system::now()) {
+            match s.draw(&mut self.graphics, &self.images, &self.cfg, &theme, self.tr, beat, system::now()) {
                 Ok(next) => busy = busy.into_iter().chain(next).min(),
                 Err(e) => self.start_over(&e),
             }
@@ -3008,7 +3012,7 @@ impl App {
                 m.now = system::unix_time();
             }
             let theme = self.themes[usize::from(p.bright())];
-            match p.draw(&mut self.graphics, &self.images, &self.cfg, &theme, self.tr, frame, system::now()) {
+            match p.draw(&mut self.graphics, &self.images, &self.cfg, &theme, self.tr, beat, system::now()) {
                 Ok(next) => busy = busy.into_iter().chain(next).min(),
                 Err(e) => self.start_over(&e),
             }
@@ -3018,7 +3022,7 @@ impl App {
                 m.close(false);
             }
             let theme = self.themes[usize::from(m.bright())];
-            match m.draw(&mut self.graphics, &self.images, &self.cfg, &theme, self.tr, frame, system::now()) {
+            match m.draw(&mut self.graphics, &self.images, &self.cfg, &theme, self.tr, beat, system::now()) {
                 Ok(next) => busy = busy.into_iter().chain(next).min(),
                 Err(e) => self.start_over(&e),
             }
@@ -3040,14 +3044,16 @@ impl App {
             return busy;
         }
         // A wave that never ends is smooth at 60, whatever the screen does.
-        let frame = if self.island.only_flows() { frame.max(Duration::from_micros(16_600)) } else { frame };
+        let beat = if self.island.only_flows() { beat.at_most(60) } else { beat };
         let since = self.last_frame.elapsed();
         // Messages wake the loop between frames; that is no reason to draw.
-        if self.moving && since + Duration::from_micros(700) < frame {
-            let next = frame - since;
-            return Some(busy.map_or(next, |b| b.min(next)));
+        if self.moving {
+            if !beat.due(since) {
+                return Some(Duration::ZERO);
+            }
+            log::pace(since, beat.frame);
         }
-        let dt = if self.moving { since.as_secs_f32().min(0.1) } else { frame.as_secs_f32() };
+        let dt = if self.moving { beat.step(since) } else { beat.period.as_secs_f32() };
         self.last_frame = Instant::now();
         let moves = self.moves && self.cfg.motion.enabled;
         self.moving = self.island.step(dt, &self.model, &self.cfg, &self.theme, moves);
@@ -3058,7 +3064,7 @@ impl App {
         self.moving |= self.island.restless();
         self.touched = false;
         self.next_look = now + self.island_rests(now);
-        let next = self.moving.then(|| frame.saturating_sub(self.last_frame.elapsed()));
+        let next = self.moving.then_some(Duration::ZERO);
         next.into_iter().chain(busy).min()
     }
 
@@ -3118,21 +3124,30 @@ impl App {
         if self.model.frames.is_some() && !self.island.is_open() {
             felt = RectI { right: felt.left, bottom: felt.top, ..felt };
         }
-        self.windows.place(self.at, felt);
+        if self.moving && !self.island.only_flows() {
+            self.windows.place_ahead(self.at, felt);
+        } else {
+            self.windows.place(self.at, felt);
+        }
         self.windows.show(true);
         Ok(())
     }
 
     /// Draws the settings window when it has changed. While something moves in
-    /// it, how long until its next frame is due.
-    fn draw_settings(&mut self, frame: Duration) -> Result<Option<Duration>> {
+    /// it, zero: with the screen's next picture there is another.
+    fn draw_settings(&mut self, beat: Beat) -> Result<Option<Duration>> {
         let moves = self.moves;
         let Some(s) = &mut self.settings else { return Ok(None) };
+        // The whole window moves there, and slowly.
+        let beat = if s.ui.in_welcome() { beat.at_most(60) } else { beat };
         let since = s.last.elapsed();
-        if s.moving && since + Duration::from_micros(700) < frame {
-            return Ok(Some(frame - since));
+        if s.moving {
+            if !beat.due(since) {
+                return Ok(Some(Duration::ZERO));
+            }
+            log::pace(since, beat.frame);
         }
-        let dt = if s.moving { since.as_secs_f32().min(0.1) } else { frame.as_secs_f32() };
+        let dt = if s.moving { beat.step(since) } else { beat.period.as_secs_f32() };
         s.last = Instant::now();
         s.moving = s.ui.step(dt, &self.cfg, moves);
         let mut t = s.ui.theme(&self.cfg, &self.found);
@@ -3150,7 +3165,7 @@ impl App {
             s.drawn = Some(scene);
             s.changed = Instant::now();
         }
-        Ok(s.moving.then(|| frame.saturating_sub(s.last.elapsed())))
+        Ok(s.moving.then_some(Duration::ZERO))
     }
 
     /// The graphics device can go away: a driver update, a card switched off,

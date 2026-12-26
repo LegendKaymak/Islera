@@ -100,6 +100,14 @@ pub fn before_eleven() -> bool {
     *BEFORE.get_or_init(|| windows_build().parse::<u32>().is_ok_and(|b| b < 22000))
 }
 
+/// Whether the desktop behind a window can be blurred without everything that
+/// moves in front of it going slow. On Windows 10 it can't: there the whole
+/// of it is blurred anew for every picture, and it takes a way in that isn't
+/// documented.
+pub fn blurs() -> bool {
+    !before_eleven() && transparency_on()
+}
+
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const RUN_NAME: PCWSTR = w!("Islera");
 /// The entry from before the name changed; it goes.

@@ -15,6 +15,7 @@ use hdx_core::sampling::Sampling;
 use hdx_core::theme::{Backdrop, Found, Theme};
 use hdx_core::{RectF, RectI};
 use hdx_island::{Answer, CornerIcon, Dock, DockEffect, DockModel, Kind, Logo, MenuOf, PanelKind, Says, Status, listed};
+use hdx_platform_windows::beat::Beat;
 use hdx_platform_windows::corner::{self as taskbar_corner, Host};
 use hdx_platform_windows::desktop::{self, Display};
 use hdx_platform_windows::graphics::{Another, Canvas, Glass, Graphics, How};
@@ -726,7 +727,7 @@ impl DockPart {
         tr: Tr,
         display: Display,
         hide: bool,
-        frame: Duration,
+        beat: Beat,
         now: u64,
     ) -> Result<Option<Duration>> {
         let on = cfg.dock.enabled;
@@ -765,10 +766,13 @@ impl DockPart {
             return Ok(None);
         }
         let since = self.last.elapsed();
-        if self.moving && since + Duration::from_micros(700) < frame {
-            return Ok(Some(frame - since));
+        if self.moving {
+            if !beat.due(since) {
+                return Ok(Some(Duration::ZERO));
+            }
+            log::pace(since, beat.frame);
         }
-        let dt = if self.moving { since.as_secs_f32().min(0.1) } else { frame.as_secs_f32() };
+        let dt = if self.moving { beat.step(since) } else { beat.period.as_secs_f32() };
         self.last = Instant::now();
         self.model.now = now;
         self.scale = k;
@@ -893,11 +897,11 @@ impl DockPart {
         }
         self.show_windows(&f.cards, f.cards_seen);
         let hides = (called && cfg.dock.auto_hide).then(|| self.called_until - now);
-        let hover_wait = self.dock.due(now).into_iter().chain(hides).min().map(Duration::from_millis);
+        let hover_wait = self.dock.due(now).into_iter().chain(hides).min().map(|ms| Duration::from_millis(ms.max(1)));
         self.moving |= cfg.motion.enabled && self.dock.restless(now);
         // Liquid glass looks behind itself now and then, moving or not.
         let next = if self.moving {
-            Some(frame.saturating_sub(self.last.elapsed()))
+            Some(Duration::ZERO)
         } else {
             let cards = if f.cards_glass.is_some() { self.cards.1.remaining(now) } else { u64::MAX };
             (bent && self.reveal > 0.0).then(|| Duration::from_millis(self.sampling.remaining(now).min(cards).max(1)))

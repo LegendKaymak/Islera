@@ -51,6 +51,18 @@ const WORK: [&str; 9] = ["glass", "windows", "icons", "island", "dock", "start",
 /// How often, and how many microseconds in all.
 static DONE: [(AtomicU64, AtomicU64); WORK.len()] = [const { (AtomicU64::new(0), AtomicU64::new(0)) }; WORK.len()];
 
+/// Of what moves: how many pictures, how many came late, and the longest wait
+/// for one, in microseconds.
+static PACE: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+/// A picture of something that moves came `since` after the one before, and
+/// should have come after `frame`.
+pub fn pace(since: Duration, frame: Duration) {
+    PACE[0].fetch_add(1, Ordering::Relaxed);
+    PACE[1].fetch_add(u64::from(since > frame * 3 / 2), Ordering::Relaxed);
+    PACE[2].fetch_max(since.as_micros() as u64, Ordering::Relaxed);
+}
+
 pub(crate) fn count(w: Work, took: Duration) {
     count_many(w, 1, took);
 }
@@ -68,7 +80,12 @@ pub fn tally() -> String {
         let (n, us) = (n.swap(0, Ordering::Relaxed), us.swap(0, Ordering::Relaxed));
         (n > 0).then(|| format!("{name} {n} x {:.1} ms", us as f32 / 1000.0 / n as f32))
     });
-    done.collect::<Vec<_>>().join(", ")
+    let mut all = done.collect::<Vec<_>>().join(", ");
+    let [n, late, longest] = PACE.each_ref().map(|v| v.swap(0, Ordering::Relaxed));
+    if n > 0 {
+        all += &format!("; {n} moving, {late} late, longest {:.0} ms, screen {:.0} Hz", longest as f32 / 1000.0, crate::beat::rate());
+    }
+    all
 }
 
 pub fn write(s: &str) {

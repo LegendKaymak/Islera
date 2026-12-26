@@ -5,7 +5,7 @@ Geliştirici: Legend Kaymak. [English](README.md)
 
 ![Açık ada, medya](docs/pictures/open-media.png)
 
-> **2.10.0 önizleme sürümü.** Her sürüm iki Windows makinesinde kendiliğinden derlenip denenir: biri Windows 11’in, öteki Windows 10’un masaüstüne sahip (Server 2025 ve 2022). Görseller projenin örnek verilerle çizdiği önizlemelerdir. [Test notları](TESTING.md)
+> **2.11.0 önizleme sürümü.** Her sürüm iki Windows makinesinde kendiliğinden derlenip denenir: biri Windows 11’in, öteki Windows 10’un masaüstüne sahip (Server 2025 ve 2022). Görseller projenin örnek verilerle çizdiği önizlemelerdir. [Test notları](TESTING.md)
 
 ## Neler yapar
 

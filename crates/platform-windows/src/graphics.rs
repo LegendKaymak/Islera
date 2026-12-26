@@ -15,16 +15,21 @@ use std::thread::JoinHandle;
 
 use hdx_core::RectF;
 use hdx_renderer::path::Shape;
+use hdx_renderer::scene::{Cmd, changed};
 use hdx_renderer::{Images, Path, Scene};
-use windows::Foundation::Numerics::{Vector2, Vector3};
+use windows::Foundation::Numerics::{Matrix3x2, Vector2, Vector3};
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{
     CompositionBrush, CompositionDrawingSurface, CompositionGeometricClip, CompositionGraphicsDevice, CompositionRoundedRectangleGeometry, CompositionStretch, Compositor,
     SpriteVisual,
 };
-use windows::Win32::Foundation::{E_FAIL, HMODULE, POINT};
-use windows::Win32::Graphics::Direct2D::{D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1CreateFactory, ID2D1Device, ID2D1DeviceContext, ID2D1Factory1};
+use windows::Win32::Foundation::{E_FAIL, HMODULE, POINT, RECT};
+use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1CreateFactory,
+    ID2D1Device, ID2D1DeviceContext, ID2D1Factory1,
+};
 use windows::Win32::Graphics::Direct3D::{
     D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_11_0,
 };
@@ -32,9 +37,10 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
 };
 use windows::Win32::Graphics::DirectWrite::{DWRITE_FACTORY_TYPE_SHARED, DWriteCreateFactory, IDWriteFactory};
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, DXGI_GPU_PREFERENCE_MINIMUM_POWER, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL,
-    DXGI_QUERY_VIDEO_MEMORY_INFO, IDXGIAdapter, IDXGIAdapter1, IDXGIAdapter3, IDXGIDevice, IDXGIDevice3, IDXGIFactory6,
+    DXGI_QUERY_VIDEO_MEMORY_INFO, IDXGIAdapter, IDXGIAdapter1, IDXGIAdapter3, IDXGIDevice, IDXGIDevice3, IDXGIFactory1, IDXGIFactory6,
 };
 use windows::Win32::System::Memory::{HeapOptimizeResources, HeapSetInformation};
 use windows::Win32::System::SystemServices::{HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, HEAP_OPTIMIZE_RESOURCES_INFORMATION};
@@ -42,7 +48,7 @@ use windows::Win32::System::WinRT::Composition::{ICompositionDrawingSurfaceInter
 use windows::core::{Interface, Result};
 
 use crate::liquid::Liquid;
-use crate::paint::{Cut, Painter, Resources};
+use crate::paint::{Cut, Painter, Resources, Soft};
 use crate::shoulders::{self, Shoulders};
 use crate::{Handle, log};
 
@@ -80,15 +86,53 @@ pub(crate) fn d3d(adapter: Option<&IDXGIAdapter>, kind: D3D_DRIVER_TYPE) -> Resu
     d.ok_or_else(|| E_FAIL.into())
 }
 
-/// The graphics chip that uses the least power, so a gaming card can sleep;
-/// failing that any; failing that Windows' own software renderer.
+/// The chip the main screen is plugged into: what another one draws has to be
+/// carried over for every picture, and Windows 10 is slow at that. In a laptop
+/// with two it is the frugal one, so the gaming card can sleep.
+fn of_the_screen() -> Result<ID3D11Device> {
+    // SAFETY: plain COM calls; counting up ends with an error.
+    unsafe {
+        let f: IDXGIFactory1 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))?;
+        for i in 0.. {
+            let Ok(a) = f.EnumAdapters1(i) else { break };
+            for j in 0.. {
+                let Ok(o) = a.EnumOutputs(j) else { break };
+                let r = o.GetDesc()?.DesktopCoordinates;
+                if (r.left, r.top) == (0, 0) && r.right > 0 {
+                    return d3d(Some(&a.cast()?), D3D_DRIVER_TYPE_UNKNOWN);
+                }
+            }
+        }
+    }
+    Err(E_FAIL.into())
+}
+
+/// The name of the chip that draws, for the log, and whether there is one:
+/// Windows' own renderer has a number of its own.
+fn name(d: &ID3D11Device) -> Option<(String, bool)> {
+    // SAFETY: plain queries.
+    let of = unsafe { d.cast::<IDXGIDevice>().ok()?.GetAdapter().ok()?.GetDesc().ok()? };
+    Some((String::from_utf16_lossy(of.Description.split(|c| *c == 0).next()?), (of.VendorId, of.DeviceId) != (0x1414, 0x8C)))
+}
+
+/// The chip of the main screen; failing that the one that uses the least
+/// power; failing that any; failing that Windows' own software renderer.
 fn best_device() -> Result<ID3D11Device> {
+    let d = any_device()?;
+    let (name, card) = name(&d).unwrap_or(("?".into(), true));
+    log::write(&format!("drawn by {name}"));
+    crate::beat::without_card(!card);
+    Ok(d)
+}
+
+fn any_device() -> Result<ID3D11Device> {
     let frugal = || -> Result<ID3D11Device> {
         // SAFETY: plain COM calls.
         let a: IDXGIAdapter1 = unsafe { CreateDXGIFactory2::<IDXGIFactory6>(DXGI_CREATE_FACTORY_FLAGS(0))?.EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_MINIMUM_POWER)? };
         d3d(Some(&a.cast()?), D3D_DRIVER_TYPE_UNKNOWN)
     };
-    frugal()
+    of_the_screen()
+        .or_else(|_| frugal())
         .or_else(|e| {
             log::write(&format!("graphics: no frugal device ({e})"));
             d3d(None, D3D_DRIVER_TYPE_HARDWARE)
@@ -216,6 +260,12 @@ pub struct Canvas {
     surface: CompositionDrawingSurface,
     size: (i32, i32),
     blurred: bool,
+    /// What the surface shows, at which scale and in which font: then only
+    /// what is different has to be drawn.
+    shows: Option<(Vec<Cmd>, f32, String)>,
+    /// The soft layers of what it shows, and what draws them.
+    soft: Vec<Soft>,
+    softener: Option<ID2D1DeviceContext>,
     /// Whose pictures it counts.
     of: log::Work,
 }
@@ -239,7 +289,22 @@ impl Canvas {
         let shoulders = Shoulders::new(c, &root)?;
         kids.InsertAtTop(&content)?;
 
-        let mut canvas = Self { target: Some(target), backdrop, shape, rounded, parting: None, shoulders, content, surface: Self::surface(g, size)?, size, blurred: false, of };
+        let mut canvas = Self {
+            target: Some(target),
+            backdrop,
+            shape,
+            rounded,
+            parting: None,
+            shoulders,
+            content,
+            surface: Self::surface(g, size)?,
+            size,
+            blurred: false,
+            shows: None,
+            soft: Vec::new(),
+            softener: None,
+            of,
+        };
         canvas.attach(g)?;
         Ok(canvas)
     }
@@ -273,8 +338,78 @@ impl Canvas {
         }
         self.surface = Self::surface(g, size)?;
         self.size = size;
+        self.shows = None;
         self.attach(g)?;
         Ok(true)
+    }
+
+    /// Draws the soft layers of `scene` that have changed, at half its scale.
+    fn soften(&mut self, g: &mut Graphics, scene: &Scene, images: &Images, scale: f32) -> Result<()> {
+        let layers = scene.cmds.iter().filter_map(|c| if let Cmd::Soft { rect, cmds } = c { Some((rect, cmds)) } else { None });
+        let (mut n, scale) = (0, scale / 2.0);
+        for (r, cmds) in layers {
+            let size = D2D_SIZE_U { width: ((r.w * scale).ceil() as u32).max(1), height: ((r.h * scale).ceil() as u32).max(1) };
+            if let Some(s) = self.soft.get_mut(n).filter(|s| s.scale == scale && s.cmds == *cmds) {
+                s.cmds = cmds.clone();
+                n += 1;
+                continue;
+            }
+            // SAFETY: a context of our own over the shared device, drawn with
+            // and done before the window's surface is begun; its bitmap
+            // outlives the picture that shows it.
+            unsafe {
+                let ctx = match &self.softener {
+                    Some(c) => c.clone(),
+                    None => self.softener.insert(g.d2d.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?).clone(),
+                };
+                let fits = |s: &&Soft| s.picture.GetPixelSize() == size;
+                let picture = match self.soft.get(n).filter(fits) {
+                    Some(s) => s.picture.clone(),
+                    None => {
+                        let how = D2D1_BITMAP_PROPERTIES1 {
+                            pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+                            dpiX: 96.0,
+                            dpiY: 96.0,
+                            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+                            colorContext: std::mem::ManuallyDrop::new(None),
+                        };
+                        ctx.CreateBitmap(size, None, 0, &how)?
+                    }
+                };
+                ctx.SetTarget(&picture);
+                ctx.BeginDraw();
+                let offset = POINT { x: -(r.x * scale) as i32, y: -(r.y * scale) as i32 };
+                let drawn = Painter::new(&ctx, &g.factory, &g.dwrite, &mut g.resources, scale, offset).and_then(|mut p| p.scene(cmds, images));
+                let done = ctx.EndDraw(None, None);
+                ctx.SetTarget(None);
+                drawn.and(done)?;
+                let new = Soft { cmds: cmds.clone(), scale, picture };
+                match self.soft.get_mut(n) {
+                    Some(s) => *s = new,
+                    None => self.soft.push(new),
+                }
+            }
+            n += 1;
+        }
+        self.soft.truncate(n);
+        if n == 0 {
+            self.softener = None;
+        }
+        Ok(())
+    }
+
+    /// `r` on the surface, and a pixel more for its soft edge; `None` where
+    /// that is most of it anyway.
+    fn pixels(&self, r: RectF, scale: f32) -> Option<RECT> {
+        let (w, h) = self.size;
+        let p = RECT {
+            left: ((r.x * scale).floor() as i32 - 1).clamp(0, w),
+            top: ((r.y * scale).floor() as i32 - 1).clamp(0, h),
+            right: ((r.right() * scale).ceil() as i32 + 1).clamp(0, w),
+            bottom: ((r.bottom() * scale).ceil() as i32 + 1).clamp(0, h),
+        };
+        let part = i64::from(p.right - p.left) * i64::from(p.bottom - p.top);
+        (p.right > p.left && p.bottom > p.top && part * 5 < i64::from(w) * i64::from(h) * 4).then_some(p)
     }
 
     /// Draws `scene` at `scale` pixels to a unit, with the blurred desktop
@@ -298,13 +433,29 @@ impl Canvas {
         let began = std::time::Instant::now();
         let bent = glass.filter(|g| g.how != How::Blurred);
         let glass = glass.filter(|g| g.how == How::Blurred);
+        self.soften(g, scene, images, scale)?;
+        // What bends the desktop is another picture each time.
+        let still = bent.is_none() && another.is_none();
+        let before = self.shows.take().filter(|_| still);
+        let part = before.filter(|(_, k, font)| *k == scale && font == g.resources.font()).and_then(|(cmds, ..)| self.pixels(changed(&cmds, &scene.cmds)?, scale));
         // SAFETY: BeginDraw and EndDraw are paired on every path; nothing of
-        // the context is kept past EndDraw.
+        // the context is kept past EndDraw. `part` lies within the surface,
+        // which was drawn as a whole before.
         unsafe {
             let interop: ICompositionDrawingSurfaceInterop = self.surface.cast()?;
             let mut offset = POINT::default();
-            let ctx: ID2D1DeviceContext = interop.BeginDraw(None, &mut offset)?;
+            let ctx: ID2D1DeviceContext = interop.BeginDraw(part.as_ref().map(|r| &raw const *r), &mut offset)?;
+            let cut = part.map(|r| {
+                // `offset` is where the part begins.
+                let to = D2D_RECT_F { left: offset.x as f32, top: offset.y as f32, right: (offset.x + r.right - r.left) as f32, bottom: (offset.y + r.bottom - r.top) as f32 };
+                offset = POINT { x: offset.x - r.left, y: offset.y - r.top };
+                ctx.SetDpi(96.0, 96.0);
+                ctx.SetTransform(&Matrix3x2::identity());
+                ctx.PushAxisAlignedClip(&to, D2D1_ANTIALIAS_MODE_ALIASED);
+            });
             let drawn = Painter::new(&ctx, &g.factory, &g.dwrite, &mut g.resources, scale, offset).and_then(|mut p| {
+                p.soft = &self.soft;
+                p.only = part.map(|r| RectF::new(r.left as f32 / scale, r.top as f32 / scale, (r.right - r.left) as f32 / scale, (r.bottom - r.top) as f32 / scale));
                 if let Some(b) = bent {
                     p.liquid(liquid, b, Cut::WHOLE, scale, offset)?;
                 }
@@ -322,8 +473,14 @@ impl Canvas {
                 }
                 Ok(())
             });
+            if cut.is_some() {
+                ctx.PopAxisAlignedClip();
+            }
             interop.EndDraw()?;
             drawn?;
+        }
+        if still {
+            self.shows = Some((scene.cmds.clone(), scale, g.resources.font().into()));
         }
         log::count(self.of, began.elapsed());
         if glass.is_some() != self.blurred {

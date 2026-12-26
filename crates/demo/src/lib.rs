@@ -613,30 +613,37 @@ fn svg(p: &Path) -> String {
 }
 
 fn scene(s: &Scene) -> Value {
-    s.cmds
-        .iter()
-        .map(|c| match c {
-            Cmd::Fill { rect: r, radius, paint: p } => json!(["f", r.x, r.y, r.w, r.h, radius, paint(p)]),
-            Cmd::Stroke { rect: r, radius, width, paint: p } => json!(["s", r.x, r.y, r.w, r.h, radius, width, paint(p)]),
-            Cmd::FillPath { path, paint: p } => json!(["F", svg(path), paint(p)]),
-            Cmd::StrokePath { path, width, paint: p } => json!(["S", svg(path), width, paint(p)]),
-            Cmd::Text { text, rect: r, style, color: c } => {
-                let align = match style.align {
-                    Align::Left => 0,
-                    Align::Center => 1,
-                    Align::Right => 2,
-                };
-                json!(["t", text, r.x, r.y, r.w, r.h, style.size, style.weight, align, style.wrap, color(*c)])
-            }
-            Cmd::Field { text, caret, rect: r, style, color: c, caret_color } => {
-                let at = caret.map(|c| text[..c].encode_utf16().count());
-                json!(["e", text, at, r.x, r.y, r.w, r.h, style.size, style.weight, style.wrap, color(*c), color(*caret_color)])
-            }
-            Cmd::Image { id, rect: r, radius } => json!(["i", id, r.x, r.y, r.w, r.h, radius]),
-            Cmd::Push { rect: r, radius, opacity } => json!(["(", r.x, r.y, r.w, r.h, radius, opacity]),
-            Cmd::Pop => json!([")"]),
-        })
-        .collect()
+    Value::Array(list(&s.cmds))
+}
+
+fn list(cmds: &[Cmd]) -> Vec<Value> {
+    // The browser draws a soft layer like everything else.
+    let one = |c: &Cmd| if let Cmd::Soft { cmds, .. } = c { list(cmds) } else { vec![command(c)] };
+    cmds.iter().flat_map(one).collect()
+}
+
+fn command(c: &Cmd) -> Value {
+    match c {
+        Cmd::Fill { rect: r, radius, paint: p } => json!(["f", r.x, r.y, r.w, r.h, radius, paint(p)]),
+        Cmd::Stroke { rect: r, radius, width, paint: p } => json!(["s", r.x, r.y, r.w, r.h, radius, width, paint(p)]),
+        Cmd::FillPath { path, paint: p } => json!(["F", svg(path), paint(p)]),
+        Cmd::StrokePath { path, width, paint: p } => json!(["S", svg(path), width, paint(p)]),
+        Cmd::Text { text, rect: r, style, color: c } => {
+            let align = match style.align {
+                Align::Left => 0,
+                Align::Center => 1,
+                Align::Right => 2,
+            };
+            json!(["t", text, r.x, r.y, r.w, r.h, style.size, style.weight, align, style.wrap, color(*c)])
+        }
+        Cmd::Field { text, caret, rect: r, style, color: c, caret_color } => {
+            let at = caret.map(|c| text[..c].encode_utf16().count());
+            json!(["e", text, at, r.x, r.y, r.w, r.h, style.size, style.weight, style.wrap, color(*c), color(*caret_color)])
+        }
+        Cmd::Image { id, rect: r, radius } => json!(["i", id, r.x, r.y, r.w, r.h, radius]),
+        Cmd::Push { rect: r, radius, opacity } => json!(["(", r.x, r.y, r.w, r.h, radius, opacity]),
+        Cmd::Pop | Cmd::Soft { .. } => json!([")"]),
+    }
 }
 
 // ---- What the page calls ----------------------------------------------------

@@ -20,7 +20,7 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_CAPTION_COLOR, DWMWA_EXCLUDED_FROM_PEEK, DWMWA_USE_HOSTBACKDROPBRUSH, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, ClientToScreen, GetStockObject, HBRUSH, ScreenToClient};
-use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
 use windows::Win32::System::SystemServices::{GUID_CONSOLE_DISPLAY_STATE, GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS};
@@ -475,43 +475,6 @@ fn attribute<T>(h: HWND, which: DWMWINDOWATTRIBUTE, v: &T) {
     let _ = unsafe { DwmSetWindowAttribute(h, which, (v as *const T).cast(), size_of::<T>() as u32) };
 }
 
-/// Lets the compositor's blur see what is behind the window; without this it
-/// shows a flat colour.
-fn see_through(h: HWND) {
-    if !crate::system::before_eleven() {
-        return attribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, &BOOL(1));
-    }
-    // Windows 10 has no documented way. This is the one that programs with an
-    // acrylic window have used there; where it is missing nothing happens.
-    #[repr(C)]
-    struct Accent {
-        state: u32,
-        flags: u32,
-        color: u32,
-        animation: u32,
-    }
-    #[repr(C)]
-    struct Data {
-        which: u32,
-        data: *mut Accent,
-        size: usize,
-    }
-    const WCA_ACCENT_POLICY: u32 = 19;
-    const ACCENT_ENABLE_HOSTBACKDROP: u32 = 5;
-    type Set = unsafe extern "system" fn(HWND, *mut Data) -> BOOL;
-    let mut accent = Accent { state: ACCENT_ENABLE_HOSTBACKDROP, flags: 0, color: 0, animation: 0 };
-    let mut data = Data { which: WCA_ACCENT_POLICY, data: &mut accent, size: size_of::<Accent>() };
-    // SAFETY: user32 stays loaded; the function takes these two and reads the
-    // data, which outlives the call.
-    unsafe {
-        if let Ok(user) = GetModuleHandleW(w!("user32.dll"))
-            && let Some(f) = GetProcAddress(user, windows::core::s!("SetWindowCompositionAttribute"))
-        {
-            let _ = std::mem::transmute::<unsafe extern "system" fn() -> isize, Set>(f)(h, &mut data);
-        }
-    }
-}
-
 /// The two windows of one island.
 pub struct IslandWindows {
     pub seen: Handle,
@@ -570,7 +533,9 @@ impl IslandWindows {
         for h in [seen, felt] {
             attribute(h, DWMWA_EXCLUDED_FROM_PEEK, &BOOL(1));
         }
-        see_through(seen);
+        // Without this the compositor's blur shows a flat colour. Windows 10
+        // doesn't know it; there nothing is blurred, see `system::blurs`.
+        attribute(seen, DWMWA_USE_HOSTBACKDROPBRUSH, &BOOL(1));
         Ok(Self { seen: seen.into(), felt: felt.into(), shown: false, places: Default::default() })
     }
 
@@ -585,6 +550,27 @@ impl IslandWindows {
             // SAFETY: our own window.
             let _ = unsafe { SetWindowPos(h.hwnd(), None, r.left, r.top, r.width(), r.height(), SWP_NOZORDER | SWP_NOACTIVATE) };
         }
+    }
+
+    /// The same for a body on its way. To give a window another size costs far
+    /// more than to draw, so the one that is felt gets room ahead and its
+    /// exact size when the body has arrived.
+    pub fn place_ahead(&mut self, canvas: RectI, body: RectI) {
+        const ROOM: i32 = 120;
+        let was = self.places.1;
+        let inside = body.left >= was.left && body.top >= was.top && body.right <= was.right && body.bottom <= was.bottom;
+        let body = if inside {
+            was
+        } else {
+            // Never past the canvas, except where the body itself is.
+            RectI {
+                left: was.left.min(body.left - ROOM).max(canvas.left).min(body.left),
+                top: was.top.min(body.top - ROOM).max(canvas.top).min(body.top),
+                right: was.right.max(body.right + ROOM).min(canvas.right).max(body.right),
+                bottom: was.bottom.max(body.bottom + ROOM).min(canvas.bottom).max(body.bottom),
+            }
+        };
+        self.place(canvas, body);
     }
 
     pub fn opacity(&self, alpha: u8) {
@@ -675,7 +661,7 @@ impl SettingsWindow {
         let one = RectI { left: CW_USEDEFAULT, top: CW_USEDEFAULT, right: CW_USEDEFAULT + 100, bottom: CW_USEDEFAULT + 100 };
         let h = create(SETTINGS_CLASS, title, WS_EX_NOREDIRECTIONBITMAP, Self::STYLE, one)?;
         // As for the island: the blur behind the glass themes.
-        see_through(h);
+        attribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, &BOOL(1));
         Ok(Self { handle: h.into(), size, fit: Cell::new(1.0), dark: Cell::new(None) })
     }
 

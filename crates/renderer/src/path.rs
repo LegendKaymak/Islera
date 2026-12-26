@@ -50,6 +50,21 @@ impl Path {
         self
     }
 
+    /// Everything it stays within: its points, and the handles of its curves.
+    pub fn bounds(&self) -> RectF {
+        let points = self.0.iter().flat_map(|s| match *s {
+            Seg::Move(p) | Seg::Line(p) => [p, p, p],
+            Seg::Cubic(a, b, c) => [a, b, c],
+            Seg::Close => [(f32::NAN, f32::NAN); 3],
+        });
+        // `min` and `max` pass over what is no number.
+        let (mut l, mut t, mut r, mut b) = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
+        for (x, y) in points {
+            (l, t, r, b) = (l.min(x), t.min(y), r.max(x), b.max(y));
+        }
+        if l > r { RectF::default() } else { RectF::new(l, t, r - l, b - t) }
+    }
+
     /// A rounded rectangle; turned `back` it is a hole in what it is added to.
     pub fn rounded(r: RectF, radius: f32, back: bool) -> Path {
         let rad = radius.min(r.w / 2.0).min(r.h / 2.0).max(0.0);

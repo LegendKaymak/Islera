@@ -31,6 +31,14 @@ impl RectF {
         x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
     }
     /// Smaller by `d` on every side (never below zero).
+    pub fn touches(&self, o: &Self) -> bool {
+        self.x < o.right() && o.x < self.right() && self.y < o.bottom() && o.y < self.bottom()
+    }
+    /// The smallest that holds both.
+    pub fn union(&self, o: &Self) -> Self {
+        let (x, y) = (self.x.min(o.x), self.y.min(o.y));
+        Self { x, y, w: self.right().max(o.right()) - x, h: self.bottom().max(o.bottom()) - y }
+    }
     pub fn inset(&self, d: f32) -> Self {
         Self { x: self.x + d, y: self.y + d, w: (self.w - 2.0 * d).max(0.0), h: (self.h - 2.0 * d).max(0.0) }
     }

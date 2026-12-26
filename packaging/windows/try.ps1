@@ -170,6 +170,18 @@ $p = Start-Islera
 Start-Sleep 64
 Stop-Islera 'liquid-rest' $p
 
+# How evenly it moves: the island opens and closes, the pointer runs over the
+# dock, and Start comes and goes. The log says how many pictures came late.
+$p = Start-Islera (Config 'hyper-glass')
+Start-Sleep 12
+for ($i = 0; $i -lt 16; $i++) { [Desk]::Keys($ctrl, $alt, $h); Start-Sleep -Milliseconds 900 }
+for ($i = 0; $i -lt 240; $i++) { [void][Desk]::SetCursorPos($middle - 200 + 400 * [Math]::Abs(($i % 80) - 40) / 40, $s.Height - 30); Start-Sleep -Milliseconds 15 }
+Picture '6-under-the-pointer'
+[void][Desk]::SetCursorPos($middle, 400)
+Start-Sleep 32
+Picture '6-after-moving'
+Stop-Islera 'motion' $p
+
 # The blur of Windows itself, before a window with much on it.
 $p = Start-Islera (Config 'hyper-glass')
 Start-Sleep 6; [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 3; Picture '6-blur'

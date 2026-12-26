@@ -5,6 +5,7 @@
 #![cfg(windows)]
 
 pub mod audio;
+pub mod beat;
 pub mod clipboard;
 pub mod corner;
 pub mod desktop;

@@ -5,7 +5,7 @@ By Legend Kaymak. [Türkçe](README.tr.md)
 
 ![The open island, media](docs/pictures/open-media.png)
 
-> **Version 2.10.0 preview.** Each version is built, tested and tried out by itself on two Windows machines: one with the desktop of Windows 11 and one with that of Windows 10 (Server 2025 and 2022). The pictures are software-rendered previews with sample data. See [testing notes](TESTING.md).
+> **Version 2.11.0 preview.** Each version is built, tested and tried out by itself on two Windows machines: one with the desktop of Windows 11 and one with that of Windows 10 (Server 2025 and 2022). The pictures are software-rendered previews with sample data. See [testing notes](TESTING.md).
 
 | | |
 |---|---|

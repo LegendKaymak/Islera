@@ -1,6 +1,6 @@
 # Test
 
-## Islera 2.10.0
+## Islera 2.11.0
 
 Durum (24 Aralık 2026):
 
@@ -15,7 +15,7 @@ Durum (24 Aralık 2026):
 
 Bellek, Intel UHD ve NVIDIA ekran kartlı bir dizüstünde (Windows 11 yapı 26300, 1920x1080, %125) ölçüldü; sayılar Görev Yöneticisi'nin gösterdiğidir. 2.6.1: 260 MB. 2.7.0: Dock ile dururken bir dakika sonra 11 MB, on dakika sonra 21–36 MB; yalnız ada bir dakika sonra 2 MB; ada, Başlat ve Ayarlar açılırken 45–90 MB. Ayrıca 2.6.1'den beri her sürüm GitHub'ın Windows Server 2025 (yapı 26100) makinesinde açılıp deneniyor (packaging/windows/try.ps1).
 
-- 2.0.1 ya da başka bir eski sürüm çalışırken yeni `islera.exe`'ye çift tıkla. Eskisi kapanmalı, görev çubuğu bir an görünüp yine gizlenmeli, ada "Islera 2.10.0 · Yeni sürüm" demeli.
+- 2.0.1 ya da başka bir eski sürüm çalışırken yeni `islera.exe`'ye çift tıkla. Eskisi kapanmalı, görev çubuğu bir an görünüp yine gizlenmeli, ada "Islera 2.11.0 · Yeni sürüm" demeli.
 - Görev çubuğu gizliyken Discord, Steam gibi uygulamaların simgeleri Dock'ta ya da okun arkasında olmalı. Sol, sağ ve çift tık uygulamanın kendi işini yapmalı; uygulama kapanınca simgesi gitmeli.
 - Görev çubuğu gizliyken tarayıcıda büyük bir dosya indir: Dock'taki simgesinde çubuk ilerlemeli, bitince yeşil onay işareti çıkmalı. Islera'dan önce açılmış uygulamalarda bunun için uygulamayı bir kez yeniden başlatmak gerekebilir.
 - Islera'dan çıkınca (Dock menüsü > Islera'yı kapat) görev çubuğu ve simgelerin hepsi geri gelmeli.
@@ -101,8 +101,8 @@ Windows'ta çalışır (görev çubuğu işaret dosyası, bekçi, dock şeridi, 
 ## Windows 10
 
 Deneme, Windows 10'un masaüstüne sahip Windows Server 2022'de (yapı 20348) yapılır. Orada ses, parlaklık,
-Wi-Fi ve Bluetooth yok; Windows 10 22H2'de elle bakılacaklar: ses göstergesi iki kez çıkmıyor mu, cam temalarda
-arkası bulanık mı, ayar penceresinin başlığı koyu mu, Win+A Windows'un panelini açıyor mu.
+Wi-Fi ve Bluetooth yok; Windows 10 22H2'de elle bakılacaklar: ses göstergesi iki kez çıkmıyor mu, animasyonlar
+akıcı mı (günlükte "moving … late" satırı), ayar penceresinin başlığı koyu mu, Win+A Windows'un panelini açıyor mu.
 
 ## Windows 11'de elle test listesi
 
@@ -200,7 +200,7 @@ ayarlar ve bildirim düğmeleri ile konum henüz denenmedi.
 
 ## Ek kontroller
 
-- Ayarlar > Hakkında ekranında Türkçe ve İngilizce sürüm bilgisinin 2.10.0 olduğunu kontrol et. Windows dosya özelliklerinde sayısal ürün sürümü 2.10.0.0 olmalı.
+- Ayarlar > Hakkında ekranında Türkçe ve İngilizce sürüm bilgisinin 2.11.0 olduğunu kontrol et. Windows dosya özelliklerinde sayısal ürün sürümü 2.11.0.0 olmalı.
 
 - Altı dosya ekleyip rafı kaydır. Ses değişmemeli. Dar görünümde Notlar ve açık temada medya düğmesini kontrol et.
 - Dock simgelerini sürükle, sabitle ve yeniden başlat. Sağ tıkla yeni pencere aç, kaydedilmemiş dosyada kapatmayı iptal et. İki farklı DPI ekranında üç kenarı, üzerine gelmeyi, tam ekranı ve otomatik gizlemeyi dene.
