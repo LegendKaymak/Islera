@@ -223,7 +223,7 @@ pub enum How {
     /// Blurred by the compositor.
     Blurred,
     /// Taken from the screen, diffused by `soft` units and bent; see `liquid`.
-    Liquid { soft: f32 },
+    Liquid { soft: f32, fallback: hdx_core::Rgba },
 }
 
 /// Where the desktop shows through, in units.

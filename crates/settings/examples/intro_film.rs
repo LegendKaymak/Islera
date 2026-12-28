@@ -44,7 +44,7 @@ fn main() {
             if n >= first && n < last && (n - first) % every == 0 {
                 m.fill(tiny_skia::Color::BLACK);
                 draw(&scene, &Images::default(), &fonts, &mut m, SCALE);
-                let rgb: Vec<u8> = m.data().chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+                let rgb: Vec<u8> = m.data().as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
                 out.write_all(&rgb).unwrap();
             }
             n += 1;

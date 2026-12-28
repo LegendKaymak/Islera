@@ -130,7 +130,7 @@ fn from_hsv(h: f32, s: f32, v: f32) -> Rgba {
 pub fn accent_from_pixels(bgra: &[u8]) -> Option<Rgba> {
     const MIN_SATURATION: f32 = 0.12;
     let (mut sum, mut weight, mut sat, mut n) = ([0f32; 3], 0f32, 0f32, 0f32);
-    for px in bgra.chunks_exact(4) {
+    for px in bgra.as_chunks::<4>().0.iter() {
         let c = [f32::from(px[2]) / 255.0, f32::from(px[1]) / 255.0, f32::from(px[0]) / 255.0];
         let (_, s, v) = to_hsv(c[0], c[1], c[2]);
         let w = s * s * v;

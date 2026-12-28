@@ -62,8 +62,8 @@ fn folder() -> PathBuf {
 }
 
 fn file_of(target: &str, px: u32) -> PathBuf {
-    // "c": since they are read by a process of their own.
-    folder().join(format!("{:016x}-{px}c.png", number(target)))
+    // "d": do not reuse the plated shell thumbnails from older versions.
+    folder().join(format!("{:016x}-{px}d.png", number(target)))
 }
 
 /// Tells what is kept at once, and has the rest read. `days` is how long one
@@ -182,7 +182,7 @@ fn read(of: &str, px: u32, file: &Path) -> bool {
 /// Takes away those of programs that are gone, and of versions before.
 fn tidy() {
     for f in std::fs::read_dir(folder()).into_iter().flatten().flatten() {
-        let ours = f.file_name().to_string_lossy().ends_with("c.png");
+        let ours = f.file_name().to_string_lossy().ends_with("d.png");
         if !ours || age(&f.path()).is_some_and(|d| d > Duration::from_secs(DAY * 60)) {
             let _ = std::fs::remove_file(f.path());
         }

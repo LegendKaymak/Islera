@@ -133,9 +133,11 @@ impl Theme {
     pub fn toward(&self, to: &Theme, k: f32) -> Theme {
         let n = |a: f32, b: f32| a + (b - a) * k;
         let wash = (self.wash.is_some() || to.wash.is_some()).then(|| self.wash.unwrap_or(self.tint).mix(to.wash.unwrap_or(to.tint), k));
+        // Once a lens is removed, even the first transition frame must cover the desktop.
+        let density = |c: Rgba| if to.backdrop == Backdrop::Solid { c.alpha(1.0) } else { c };
         Theme {
-            tint: self.tint.mix(to.tint, k),
-            wash,
+            tint: density(self.tint.mix(to.tint, k)),
+            wash: wash.map(density),
             ink: self.ink.mix(to.ink, k),
             accent: self.accent.mix(to.accent, k),
             accent2: self.accent2.mix(to.accent2, k),
@@ -393,6 +395,27 @@ impl Found {
     }
 }
 
+/// The chosen palette normally needs an effect behind the text.
+pub fn needs_glass(a: &Appearance) -> bool {
+    matches!(built_in(a.theme, &a.custom).backdrop, Backdrop::Blur | Backdrop::Liquid)
+}
+
+/// Host blur and the self-sampled lens have independent requirements.
+/// A failed effect must never leave its low-alpha paint over raw desktop text.
+/// The intentionally clear theme does not request either effect.
+pub fn desktop_theme(a: &Appearance, found: &Found, host_blur: bool, capture: bool) -> Theme {
+    let mut t = resolve(a, &Found { bright: capture && found.bright, ..*found });
+    if (t.backdrop == Backdrop::Blur && !host_blur)
+        || (t.backdrop == Backdrop::Liquid && !capture)
+        || (t.backdrop == Backdrop::Clear && a.theme != ThemeId::Transparent && !host_blur)
+    {
+        t.backdrop = Backdrop::Solid;
+        t.tint = t.tint.alpha(1.0);
+        t.wash = t.wash.map(|c| c.alpha(1.0));
+    }
+    t
+}
+
 /// The chosen theme with the user's own settings on top.
 pub fn resolve(a: &Appearance, found: &Found) -> Theme {
     let mut t = built_in(a.theme, &a.custom);
@@ -468,6 +491,37 @@ mod tests {
 
     fn over(top: Rgba, under: Rgba) -> Rgba {
         under.mix(top.alpha(1.0), f32::from(top.3) / 255.0)
+    }
+
+    #[test]
+    fn lens_without_host_blur_and_failure_without_transparency() {
+        let found = Found { bright: true, ..Default::default() };
+        for theme in ThemeId::ALL {
+            for opacity in [0.0, 0.5, 1.0] {
+                let a = Appearance { theme, opacity, ..Default::default() };
+                let normal = resolve(&a, &found);
+                assert_eq!(desktop_theme(&a, &found, true, true), normal);
+                let fallback = desktop_theme(&a, &found, false, false);
+                if theme == ThemeId::Transparent {
+                    assert_eq!(fallback, normal);
+                } else {
+                    assert_eq!(fallback.backdrop, Backdrop::Solid, "{theme:?}");
+                    assert_eq!(fallback.tint.3, 255);
+                    assert!(fallback.wash.is_none_or(|c| c.3 == 255));
+                    assert!(fallback.ink.contrast(fallback.tint) >= 4.5);
+                }
+                let ten = desktop_theme(&a, &found, false, true);
+                if theme == ThemeId::LiquidGlass {
+                    assert!(ten.is_light());
+                    assert_eq!(ten.toward(&fallback, 0.1).tint.3, 255);
+                    assert_eq!(ten.backdrop, Backdrop::Liquid);
+                    assert_eq!(desktop_theme(&a, &found, true, false), fallback);
+                    assert_eq!(desktop_theme(&Appearance { blur: false, ..a }, &found, false, false).tint.3, 255);
+                } else {
+                    assert_eq!(ten, fallback);
+                }
+            }
+        }
     }
 
     #[test]

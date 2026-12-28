@@ -215,7 +215,7 @@ pub fn draw(scene: &Scene, images: &Images, fonts: &Fonts, onto: &mut Pixmap, sc
 }
 
 fn to_pixmap(p: &Arc<crate::scene::Picture>) -> Option<Pixmap> {
-    let rgba = p.bgra.chunks_exact(4).flat_map(|c| [c[2], c[1], c[0], c[3]]).collect();
+    let rgba = p.bgra.as_chunks::<4>().0.iter().flat_map(|c| [c[2], c[1], c[0], c[3]]).collect();
     Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(p.width, p.height)?)
 }
 

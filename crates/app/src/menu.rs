@@ -106,8 +106,14 @@ impl MenuPart {
     }
 
     /// Keeps it out of the pictures liquid glass takes of the screen.
-    pub fn bend(&self, on: bool) -> bool {
-        liquid::hide_from_capture(self.windows.seen, on)
+    pub fn bend(&mut self, on: bool) -> bool {
+        if !on {
+            self.liquid = Liquid::default();
+            self.sampling = Default::default();
+            self.seen.bright = false;
+            self.drawn = None;
+        }
+        liquid::hide_from_capture(self.windows.seen, on, "menu")
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -275,7 +281,7 @@ impl MenuPart {
         if behind || self.drawn.as_ref().is_none_or(|(s, z, b)| *s != f.scene || *z != size || *b != f.body) {
             let glass = matches!(theme.backdrop, Backdrop::Blur | Backdrop::Liquid).then_some(Glass {
                 shape,
-                how: if bent { How::Liquid { soft: theme.soft } } else { How::Blurred },
+                how: if bent { How::Liquid { soft: theme.soft, fallback: theme.tint } } else { How::Blurred },
                 pane: f.pane,
             });
             self.liquid.beads.clear();

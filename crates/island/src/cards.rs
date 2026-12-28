@@ -257,7 +257,7 @@ impl Cards {
             let front = Some(w.id) == m.front && !w.minimized;
             let x = RectF::new(c.right() - 24.0, c.y + 3.0, 20.0, 20.0);
             let title = RectF::new(c.x + CARD + 3.0, c.y, x.x - c.x - CARD - 6.0, TITLE);
-            s.text(w.title.clone(), title, TextStyle::new(11.5, if front { 700 } else { 500 }), if front { t.ink } else { t.ink.fade(0.82) });
+            s.text(crate::view::caption(&w.title, title.w, 11.5), title, TextStyle::new(11.5, if front { 700 } else { 500 }), if front { t.ink } else { t.ink.fade(0.82) });
             let hot = ease.glow(key(("card-close", w.id)), over(&x)).clamp(0.0, 1.0);
             if hot > 0.01 {
                 s.fill(x, 10.0, DANGER.fade(hot));

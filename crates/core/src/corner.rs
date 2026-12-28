@@ -67,7 +67,7 @@ fn u128_at(b: &[u8], at: usize) -> Option<u128> {
 }
 
 fn text_at(b: &[u8], at: usize) -> String {
-    let units: Vec<u16> = b.get(at..).unwrap_or_default().chunks_exact(2).take(TIP_CHARS).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|u| *u != 0).collect();
+    let units: Vec<u16> = b.get(at..).unwrap_or_default().as_chunks::<2>().0.iter().take(TIP_CHARS).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|u| *u != 0).collect();
     String::from_utf16_lossy(&units)
 }
 

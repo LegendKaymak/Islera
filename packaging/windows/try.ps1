@@ -3,7 +3,17 @@
 # a picture can't be drawn, or if Windows' taskbar doesn't come back.
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..\..')
-$dir = (Get-ChildItem dist -Directory | Select-Object -First 1).FullName
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or ![Environment]::UserInteractive) {
+    throw 'try.ps1 requires an interactive Windows desktop.'
+}
+if (Get-Process islera -ErrorAction SilentlyContinue) { throw 'Use an idle test desktop with no running Islera.' }
+$version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+$packed = "dist/Islera-$version"
+if (!(Test-Path "$packed/portable.txt")) { $packed = 'dist/Islera' }
+if (!(Test-Path "$packed/portable.txt")) { throw 'The portable build is required.' }
+# Use a fresh, isolated portable profile. Keep all existing data untouched.
+$dir = (New-Item -ItemType Directory -Path ("dist/trial-" + [Guid]::NewGuid())).FullName
+Copy-Item "$packed/islera.exe", "$packed/portable.txt" $dir
 $exe = "$dir\islera.exe"
 $out = (New-Item trial -ItemType Directory -Force).FullName
 # The very program that was tried is kept with what it did.
@@ -31,27 +41,44 @@ public static class Desk {
         mouse_event(right ? 8u : 2u, 0, 0, 0, UIntPtr.Zero);
         mouse_event(right ? 16u : 4u, 0, 0, 0, UIntPtr.Zero);
     }
+    [StructLayout(LayoutKind.Sequential)] struct R { public int l, t, r, b; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R bounds);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    public static double Scale() {
+        return Math.Max(1.0, GetDpiForWindow(FindWindowW("Islera.DockPointer", null)) / 96.0);
+    }
+    public static void Dock(int inset, bool right) {
+        IntPtr h = FindWindowW("Islera.DockPointer", null);
+        R r;
+        if (!IsWindowVisible(h) || !GetWindowRect(h, out r)) throw new Exception("Dock is closed");
+        double k = GetDpiForWindow(h) / 96.0;
+        // The test profile uses 36-unit buttons and a bottom dock.
+        Click((inset < 0 ? r.r : r.l) + (int)Math.Round(k * inset), r.b - (int)Math.Round(k * 23), right);
+    }
+    public static void Tab(int index, bool battery) {
+        IntPtr h = FindWindowW("Islera.Pointer", null);
+        R r;
+        if (!IsWindowVisible(h) || !GetWindowRect(h, out r)) throw new Exception("Island is closed");
+        double k = GetDpiForWindow(h) / 96.0;
+        double width = (r.r - r.l) / k;
+        double left = battery ? 68 : 16;
+        double step = Math.Min(36, (width - 50 - left + 4) / 13);
+        double tw = Math.Min(32, step - 2);
+        double all = 12 * step + tw;
+        double x = Math.Max(left, Math.Min((width - all) / 2, width - 50 - all));
+        Click(r.l + (int)Math.Round(k * (x + index * step + tw / 2)), r.t + (int)(21 * k), false);
+    }
+    // Asked from here: PowerShell hands over an empty name for $null.
+    public static bool Shown(string cls) { IntPtr h = FindWindowW(cls, null); return h != IntPtr.Zero && IsWindowVisible(h); }
     public static bool Taskbar() { IntPtr h = FindWindowW("Shell_TrayWnd", null); return h != IntPtr.Zero && IsWindowVisible(h); }
 }
 '@
 [void][Desk]::SetProcessDPIAware()
-# This Windows comes with its animations off; most have them on.
-Add-Type @'
-using System;
-using System.Runtime.InteropServices;
-public static class Moves {
-    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool Set(uint what, uint n, IntPtr on, uint f);
-    public static bool On() { return Set(0x1043, 0, (IntPtr)1, 2); }
-}
-'@
-Write-Host "Animations on: $([Moves]::On())"
-if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution 1920 1080 -Force -ErrorAction SilentlyContinue }
-
 function Picture($name) {
     $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
     $b = [Drawing.Bitmap]::new($s.Width, $s.Height)
     $g = [Drawing.Graphics]::FromImage($b)
-    try { $g.CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size); $b.Save("$out\$name.png") } catch { Write-Host "no picture ${name}: $_" }
+    try { $g.CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size); $b.Save("$out\$name.png") } catch { $wrong.Add("no picture ${name}: $_") }
     $g.Dispose(); $b.Dispose()
 }
 
@@ -73,7 +100,11 @@ function Stop-Islera($name, $p) {
         Start-Sleep 5
     }
     if ($hadTaskbar -and -not [Desk]::Taskbar()) { $wrong.Add("${name}: Windows' taskbar didn't come back") }
-    Get-Process islera -ErrorAction SilentlyContinue | Stop-Process
+    # Never terminate the watchdog or unrelated instances.
+    if ($hadTaskbar -and -not [Desk]::Taskbar()) {
+        Start-Process $exe '--restore-taskbar' -Wait
+        throw "Taskbar recovery requested after $name"
+    }
     $log = Get-Content "$dir\data\islera.log" -Raw
     Copy-Item "$dir\data\islera.log" "$out\$name.log"
     Write-Host "---- $name ----`n$log"
@@ -95,7 +126,7 @@ public static class Foot {
 function Foot($name) {
     $kept = [Foot]::Kept()
     Write-Host "${name}: $kept pixels kept free at the screen's foot"
-    if ($kept -gt 75) { $wrong.Add("${name}: $kept pixels are kept free at the foot") }
+    if ($kept -gt (75 * [Desk]::Scale())) { $wrong.Add("${name}: $kept pixels are kept free at the foot") }
 }
 
 function Config($theme, $more = @{}) {
@@ -124,17 +155,12 @@ Start-Sleep 8; Picture '2-closed'; Foot 'first start'
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 2
 $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $middle = [int]($s.Width / 2)
-# Where the dock's signs are: this machine and the one before 11 have not the
-# same programs pinned.
-$ten = [Environment]::OSVersion.Version.Build -lt 22000
-$at = if ($ten) { @{ start = -218; quick = 109; clock = 162 } } else { @{ start = -194; quick = 90; clock = 141 } }
-# The dock's first button, with the icons this machine has.
-[Desk]::Click($middle + $at.start, $s.Height - 29, $false); Start-Sleep 2; Picture '4-start'
+# The relative positions follow the dock even if the number of pins changes.
+[Desk]::Dock(26, $false); Start-Sleep 2; Picture '4-start'
+if (![Desk]::Shown("Islera.Start")) { $wrong.Add("Start did not appear") }
 [Desk]::Keys($esc); Start-Sleep 1
 # The panels over the clock and the signs beside it, with something told.
-# Only on this machine: somebody would allow it in Windows' settings.
-$may = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener'
-foreach ($k in $may, "$may\NonPackaged", $may.Replace('HKCU:', 'HKLM:')) { New-Item $k -Force -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty $k Value Allow -ErrorAction SilentlyContinue }
+# Keep existing notification permissions. A denied state is part of the test.
 Start-Process powershell -Wait -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', @'
 $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
 $null = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
@@ -143,12 +169,19 @@ $x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>Deneme bildi
 $id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show((New-Object Windows.UI.Notifications.ToastNotification $x))
 '@
-[Desk]::Click($middle + $at.quick, $s.Height - 30, $false); Start-Sleep 5; Picture '4-quick'
-[Desk]::Click($middle + $at.clock, $s.Height - 30, $false); Start-Sleep 5; Picture '4-notices'
+[Desk]::Dock(-132, $false); Start-Sleep 5; Picture '4-quick'
+if (![Desk]::Shown("Islera.Panel")) { $wrong.Add("Quick settings did not appear") }
+[Desk]::Dock(-76, $false); Start-Sleep 5; Picture '4-notices'
+if (![Desk]::Shown("Islera.Panel")) { $wrong.Add("Notifications did not appear") }
 [Desk]::Keys($esc); Start-Sleep 1
 # The island's sections, one after the other.
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 1
-foreach ($i in 1..12) { [Desk]::Click($middle - 218 + 36 * $i, 29, $false); Start-Sleep 2; Picture ('tab-{0:00}' -f $i) }
+# Use the pointer window to account for the current scale and position.
+foreach ($i in 0..12) {
+    [Desk]::Tab($i, ([Windows.Forms.SystemInformation]::PowerStatus.BatteryChargeStatus -ne [Windows.Forms.BatteryChargeStatus]::NoSystemBattery))
+    Start-Sleep 2
+    Picture ('tab-{0:00}' -f ($i+1))
+}
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 1
 [Desk]::Click($middle, $s.Height - 40, $true); Start-Sleep 2; Picture '5-menu'
 [Desk]::Keys($esc); Start-Sleep 22
@@ -165,6 +198,31 @@ $p = Start-Islera (Config 'liquid-glass')
 Start-Sleep 6
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 3
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 20; Picture '6-liquid'
+$liquidLog = Get-Content "$dir/data/islera.log" -Raw
+if ($liquidLog -match 'Liquid Glass: capture exclusion verified') {
+    # Two distinct test colours behind the visible island. CopyFromScreen
+    # must return both unchanged instead of the island or a black rectangle.
+    $back = [Windows.Forms.Form]::new()
+    $back.FormBorderStyle = 'None'
+    $back.StartPosition = 'Manual'
+    $back.SetBounds($middle - 60, 0, 120, 120)
+    $back.ShowInTaskbar = $false
+    $pixel = [Drawing.Bitmap]::new(1, 1)
+    $reader = [Drawing.Graphics]::FromImage($pixel)
+    try {
+        $back.Show()
+        foreach ($color in [Drawing.Color]::OrangeRed, [Drawing.Color]::RoyalBlue) {
+            $back.BackColor = $color
+            $back.Refresh()
+            [Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 700
+            if (![Desk]::Shown("Islera.Island")) { $wrong.Add("No island for capture test") }
+            $reader.CopyFromScreen($middle, 32, 0, 0, $pixel.Size)
+            $seen = $pixel.GetPixel(0,0)
+            if ([Math]::Abs([int]$seen.R - $color.R) + [Math]::Abs([int]$seen.B - $color.B) -gt 12) { $wrong.Add("Capture exclusion failed for $color") }
+        }
+    } finally { $reader.Dispose(); $pixel.Dispose(); $back.Dispose() }
+} else { Write-Warning "Liquid Glass is inactive. Inspect liquid.log and the fallback." }
 Stop-Islera 'liquid' $p
 $p = Start-Islera
 Start-Sleep 64
@@ -184,7 +242,9 @@ Stop-Islera 'motion' $p
 
 # The blur of Windows itself, before a window with much on it.
 $p = Start-Islera (Config 'hyper-glass')
-Start-Sleep 6; [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 3; Picture '6-blur'
+Start-Sleep 6; [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 3
+[Desk]::Tab(12, ([Windows.Forms.SystemInformation]::PowerStatus.BatteryChargeStatus -ne [Windows.Forms.BatteryChargeStatus]::NoSystemBattery))
+Start-Sleep 1; Picture '6-blur'
 Stop-Islera 'blur' $p
 
 # Something that fills the screen and is called a game: the strip, by itself.
@@ -225,7 +285,7 @@ Stop-Islera 'places' $p
 
 # An island that was put away comes back with its keys.
 $p = Start-Islera (Config 'dark' @{ island = @{ enabled = $false } })
-Start-Sleep 6; [Desk]::Click($middle - 215, $s.Height - 29, $true); Start-Sleep 2; Picture 'away-1'
+Start-Sleep 6; [Desk]::Dock(26, $true); Start-Sleep 2; Picture 'away-1'
 [Desk]::Keys($esc); Start-Sleep 1
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 2; Picture 'away-2'
 Stop-Islera 'away' $p
@@ -235,5 +295,6 @@ Start-Sleep 6; Picture '9-settings'
 Stop-Islera 'settings' $p
 
 Remove-Item "$dir\data" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item $dir -Recurse -Force
 if ($wrong.Count) { $wrong | ForEach-Object { Write-Host "::error::$_" }; exit 1 }
 Write-Host 'All of it went well.'

@@ -47,7 +47,7 @@ fn unread() -> Picture {
         let circle = tiny_skia::PathBuilder::from_circle(16.0, 16.0, r).unwrap();
         p.fill_path(&circle, &paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
     }
-    let bgra = p.data().chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
+    let bgra = p.data().as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
     Picture { width: 32, height: 32, bgra }
 }
 

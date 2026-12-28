@@ -1,6 +1,78 @@
 # Test
 
-## Islera 2.11.0
+## Islera 2.12.0 · 28 Aralık 2026
+
+### Gerçek Windows'ta deneme
+
+GitHub'ın makinelerinde, yayınlanan `islera.exe` ile: Windows Server 2025 (yapı 26100, Windows 11 masaüstü) ve Windows Server 2022 (yapı 20348, Windows 10 masaüstü).
+
+| Denetim | Sonuç |
+|---|---|
+| `packaging/windows/try.ps1` | İki sistemde de hatasız bitti |
+| `cargo test --workspace`, Clippy, biçim | Server 2025 üzerinde geçti |
+| Liquid Glass | İki sistemde de etkin; ekran yakalamadan dışlandığı iki renkle doğrulandı |
+| Görev çubuğu | Program zorla kapatıldığında her seferinde geri geldi |
+| Denenmeyen | Ev sürümü Windows 10 22H2, ekran kartlı bilgisayar, Store, Mail ve Copilot simgeleri, ses aygıtı, Wi-Fi, Bluetooth |
+
+### Önceki denetimler (Linux)
+
+Yalnızca eklenen 2.11.0 kaynak arşivinden oluşturuldu. Çalışma ortamı Linux x64, Rust 1.101.0, PowerShell 7 ve MinGW-w64. Bu denetimlerde Windows masaüstü yoktu. Aşağıdaki eski sürümlerin deneme kayıtları bu derleme için geçerli değildir.
+
+| Denetim | Sonuç |
+|---|---|
+| `cargo test --workspace` | Linux üzerinde 269 test geçti, hata ve atlanan test yok |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Geçti |
+| `cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings` | Geçti |
+| `cargo fmt --all --check` | Geçti |
+| `cargo test --locked --workspace --target x86_64-pc-windows-gnu --no-run` | Windows testleri derlendi, çalıştırılmadı |
+| `pwsh -File packaging/windows/package.ps1 -Target x86_64-pc-windows-gnu` | Taşınabilir Windows x64 paketi çapraz derlendi. Dosya ve ürün sürümü 2.12.0.0 |
+| `packaging/windows/try.ps1` | Linux'ta başlangıçta durdu, yukarıdaki denemede çalıştı. Betiğin sözdizimi ve C# yardımcılarının derlenmesi ayrıca denetlendi |
+| Windows ekran görüntüleri, görev çubuğu kurtarması, donanım ve kare süreleri | Bu sürüm için sonuç yok |
+
+### Bulgular ve değişiklikler
+
+| Alan | Bulgu | Değişiklik |
+|---|---|---|
+| Liquid Glass | Windows 10’da sistem bulanıklığı koşulu örneklemeyi de engelliyordu | Örnekleme yeteneği ayrıldı. Yapı, sistem saydamlığı, performans profili ve kullanıcının seçimi denetleniyor |
+| Başlat, hızlı ayarlar, bildirimler ve sağ tık | Geç oluşturulan pencerelerde dışlama sonucu göz ardı ediliyordu. İlk hata diğer pencerelerin sıfırlanmasını engelleyebiliyordu | Her pencere için ayar geri okunuyor. Hata durumunda tüm pencerelerde geri alma deneniyor, eski örnekler bırakılıyor ve opak dolguya geçiliyor |
+| Geçici ekran okuma hatası | Örnek yokken ince renk katmanı tek başına kalabiliyordu | Şekil içinde opak yedek dolgu kullanılıyor. Sonraki örneklemede yeniden deneniyor |
+| Normal cam | Bulanıklık yokken renk katmanı ve geçişin ikinci rengi saydam kalıyordu | Her iki uç ve opak görünüme geçiş kareleri kapatıldı. Özellikle Saydam olarak seçilen tema ayrı tutuldu |
+| Dock | Açık ve koyu zeminde panel sınırı kaybolabiliyordu | Yalnızca Dock gövdesine asgari dolgu, kenar ve gölge eklendi. Simge ve tıklama alanları değişmedi |
+| Paket simgeleri | Windows kabuğu küçük simgeyi renkli karo içinde verebiliyordu. Eski resim birkaç gün önbellekte kalıyordu | Tam uygulama kimliğiyle manifestteki resim bulunuyor, büyük unplated PNG öncelikli seçiliyor. Alfa kenarları kırpılıyor. Dock, Başlat ve Arama yeni önbellek anahtarı kullanıyor |
+| Hızlı ayarlar ve ses | Ses aygıtı yokken kaydırıcı, mikrofon yokken sessize alma düğmesi sunuluyordu | Eksik aygıtta Windows ses ayarlarına erişim, ses değişiminden sonra gerçek aygıt değerinin okunması |
+| Okunabilirlik | Hızlı ayar etiketleri, bildirim takvimindeki günler ve ayarlardaki küçük takvim örneği bazı zeminlerde soluktu | Panel dolgusu ve yazı kontrastı değiştirildi. Efekt kullanılamadığında Denetimler sekmesi opak durumu gösteriyor |
+| Taşma | Dar Notlar, Raf ve Dock pencere başlıklarında uzun metinler kesiliyordu | Görünen başlık kısaltılıyor, dosya uzantısına yer ayrılıyor. Belge içeriği değişmiyor |
+| Deneme betiği | 12 sekmeye sabit koordinatlarla tıklıyor, bildirim izinlerine yazıyor ve mevcut profili silebiliyordu | 13 sekme, pencere konumuna ve DPI değerine göre tıklama, ayrı profil, mevcut izinlerle deneme ve dışlama için iki renkli kontrol |
+
+### Yazılımsal tarama
+
+Projenin örnek çizicisi ve Inter ile Ada, 13 sekme, dar görünümler, Dock ve kartları, Başlat, menüler, hızlı ayarlar, bildirimler, ses göstergesi, ayarlar ve altı kurulum sayfası tarandı. Son taramada `preview` ve `settings_preview` taşma bildirmedi. Kurulum sayfalarının yapısı ve sırası korunuyor. Örnek çizimler gerçek Windows görüntüsü değildir.
+
+`themes` örneğinde 19 tema, açık ve koyu masaüstü ve 14 sahne kullanıldı. Varsayılan, Windows 10 ve sıfır yoğunlukta yakalama hatası koşulları ayrı ayrı tarandı. Toplam 1.596 sahnede ölçüm eşiğinin altında yazı raporlanmadı. Eşikler normal yazıda 3:1 ve kısa sayısal etiketlerde 2:1. Bu, yazı konumundan renk örnekleyen bir regresyon kontrolüdür. DirectWrite, ekran sürücüsü, hareket ve sistem paketlerindeki gerçek simgeleri ölçmez.
+
+```text
+cargo run --release -p hdx-settings --example themes -- out/normal
+cargo run --release -p hdx-settings --example themes -- out/ten 0.5 win10
+cargo run --release -p hdx-settings --example themes -- out/solid 0 solid
+```
+
+### Windows 10 22H2 ve Windows 11 için bekleyen doğrulama
+
+1. Ayrı bir Windows test masaüstünde `cargo test --workspace`, Clippy ve `packaging/windows/package.ps1` çalıştırın. Ardından `packaging/windows/try.ps1` çalıştırın. Bu betik deneme sürecini sonlandırarak görev çubuğu bekçisini sınar ve yerel ekran görüntüleri kaydeder. Kişisel pencereleri açık bırakmayın.
+2. `trial` altındaki görüntüleri tek tek kontrol edin. Saydamlık açık, Dengeli profil ve Liquid Glass seçiliyken pencereyi adanın arkasında hareket ettirin. Dışlama etkin olduğunda normal ekran görüntüsünde Ada bulunmayabilir. Görsel doğrulama için harici kamerayla kaydedin. Betiğin renk kontrolü yalnızca dışlamayı sınar.
+3. `Liquid Glass` satırlarında dışlama sonucu, etkilenen pencere, API hatası veya geri okunan değerleri inceleyin. Dışlamayı kapatan bir profil seçin, açık renkli yazılı bir sayfada opak görünümü kontrol edin. Sonra eski profile dönün ve diğer pencereleri tek tek açın.
+4. Store, Mail ve Copilot kuruluysa sabitlenmiş ve açık durumlarını Dock, Başlat ve Arama üzerinde %100, %125, %150 ve %200 ölçeklerde karşılaştırın. Paket görseli yoksa kabuk yedeği hâlâ karolu olabilir.
+5. Ses aygıtı varken ve yokken, bildirim izni açık ve kapalıyken panelleri deneyin. Alt ve iki yan Dock yerleşimini, kurulumun altı sayfasını, sağ tık menülerini, görünürlük ve görev çubuğu kurtarmasını ayrıca denetleyin.
+6. Taşınabilir sürümde `data/islera.log`, ortak kurulumda `%LOCALAPPDATA%\Islera\islera.log` dosyasındaki `glass`, `island`, `dock`, `moving`, `late` ve `longest` satırlarını karşılaştırın. Burada donanım ölçümü yapılmadı.
+
+### English verification summary
+
+Linux workspace tests passed (269), as did formatting and strict Clippy checks on Linux and the Windows x64 GNU target. The Windows tests were compiled only. The Windows x64 portable build was cross-compiled. Software previews covered the 13 tabs, Dock, menus, panels, volume, settings and setup. No interactive Windows desktop was available for the trial script. Windows 10 and 11 visuals, packaged application assets, display affinity, hardware, taskbar recovery and frame timing still require native validation.
+
+---
+
+
+## Islera 2.11.0 · Önceki sürüm
 
 Durum (24 Aralık 2026):
 
@@ -200,7 +272,7 @@ ayarlar ve bildirim düğmeleri ile konum henüz denenmedi.
 
 ## Ek kontroller
 
-- Ayarlar > Hakkında ekranında Türkçe ve İngilizce sürüm bilgisinin 2.11.0 olduğunu kontrol et. Windows dosya özelliklerinde sayısal ürün sürümü 2.11.0.0 olmalı.
+- Ayarlar > Hakkında ekranında Türkçe ve İngilizce sürüm bilgisinin 2.12.0 olduğunu kontrol et. Windows dosya özelliklerinde sayısal ürün sürümü 2.12.0.0 olmalı.
 
 - Altı dosya ekleyip rafı kaydır. Ses değişmemeli. Dar görünümde Notlar ve açık temada medya düğmesini kontrol et.
 - Dock simgelerini sürükle, sabitle ve yeniden başlat. Sağ tıkla yeni pencere aç, kaydedilmemiş dosyada kapatmayı iptal et. İki farklı DPI ekranında üç kenarı, üzerine gelmeyi, tam ekranı ve otomatik gizlemeyi dene.

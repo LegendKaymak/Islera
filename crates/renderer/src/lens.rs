@@ -483,7 +483,7 @@ mod tests {
     #[test]
     fn colours_are_never_brighter_than_their_opacity() {
         let m = maps(200, 60, 1.5, 20.0, None);
-        assert!(m.light.chunks_exact(4).all(|p| p[0] <= p[3]));
+        assert!(m.light.as_chunks::<4>().0.iter().all(|p| p[0] <= p[3]));
         let mid = (30 * 200 + 100) * 4;
         assert_eq!((m.soft[mid + 3], m.light[mid + 3]), (255, 0));
         assert!(m.soft[(30 * 200 + 1) * 4 + 3] < 10);

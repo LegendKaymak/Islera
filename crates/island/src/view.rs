@@ -217,6 +217,27 @@ pub(crate) fn words_width(s: &str, size: f32) -> f32 {
         * size
 }
 
+/// A one-line caption, leaving room for the ellipsis and the bold face.
+/// Only shorten the label. The underlying title and document stay intact.
+pub(crate) fn caption(text: &str, room: f32, size: f32) -> String {
+    let text = text.lines().next().unwrap_or_default();
+    if words_width(text, size) <= room - 2.0 {
+        return text.to_string();
+    }
+    let mut used = size * 1.2;
+    let mut out = String::new();
+    for c in text.chars() {
+        used += words_width(c.encode_utf8(&mut [0; 4]), size);
+        if used > room {
+            break;
+        }
+        out.push(c);
+    }
+    out.truncate(out.trim_end().len());
+    out.push('…');
+    out
+}
+
 const CLOCK: TextStyle = TextStyle::new(12.5, 600);
 const DAY: TextStyle = TextStyle::new(12.5, 400);
 
@@ -1868,7 +1889,9 @@ impl Look<'_> {
         let card = RectF::new(r.x, card.bottom() + gap, w, r.h - card.h - gap);
         self.card(card, s);
         let now = self.cfg.appearance.theme;
-        s.text(self.tr.get("ctl.theme"), RectF::new(card.x + 14.0, card.y + 10.0, 80.0, 18.0), TextStyle::new(12.0, 600), t.dim());
+        let solid = t.backdrop == Backdrop::Solid && hdx_core::theme::needs_glass(&self.cfg.appearance);
+        let label = self.tr.get(if solid { "ctl.opaque" } else { "ctl.theme" });
+        s.text(label, RectF::new(card.x + 14.0, card.y + 10.0, 56.0, 18.0), TextStyle::new(12.0, 600), t.dim());
         s.text(self.tr.get(now.key()), RectF::new(card.x + 70.0, card.y + 10.0, card.w - 84.0, 18.0), TextStyle::new(12.0, 700).right(), t.ink);
         const COLS: usize = 9;
         let step = (card.w - 20.0) / COLS as f32;

@@ -478,8 +478,8 @@ impl Picture {
     /// picture with a colour stronger than its opacity isn't, and would get
     /// bright, ragged edges.
     pub fn mixed(mut self) -> Self {
-        if self.bgra.chunks_exact(4).any(|p| p[0].max(p[1]).max(p[2]) > p[3]) {
-            for p in self.bgra.chunks_exact_mut(4) {
+        if self.bgra.as_chunks::<4>().0.iter().any(|p| p[0].max(p[1]).max(p[2]) > p[3]) {
+            for p in self.bgra.as_chunks_mut::<4>().0.iter_mut() {
                 let a = u16::from(p[3]);
                 p[..3].iter_mut().for_each(|v| *v = ((u16::from(*v) * a + 127) / 255) as u8);
             }
@@ -498,7 +498,7 @@ impl Picture {
         let (nw, nh) = if lying { (h, w) } else { (w, h) };
         let mut bgra = vec![0; nw * nh * 4];
         for (y, row) in bgra.chunks_exact_mut(nw * 4).enumerate() {
-            for (x, p) in row.chunks_exact_mut(4).enumerate() {
+            for (x, p) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 // Where what is shown at x, y was kept.
                 let (fx, fy) = match how {
                     2 => (w - 1 - x, y),
@@ -529,7 +529,7 @@ impl Picture {
         if back[3] != 255 || !grey || [at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)].iter().any(|c| **c != back) {
             return self;
         }
-        for p in self.bgra.chunks_exact_mut(4) {
+        for p in self.bgra.as_chunks_mut::<4>().0.iter_mut() {
             // The least opacity that still gives its colour.
             let part = |i: usize| {
                 let (v, b) = (f32::from(p[i]), f32::from(back[i]));
@@ -590,7 +590,7 @@ impl Picture {
     fn cropped(self) -> Self {
         let (w, h) = (self.width as usize, self.height as usize);
         let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
-        for (i, _) in self.bgra.chunks_exact(4).enumerate().filter(|(_, p)| p[3] > 12) {
+        for (i, _) in self.bgra.as_chunks::<4>().0.iter().enumerate().filter(|(_, p)| p[3] > 12) {
             let (x, y) = (i % w, i / w);
             (x0, x1, y0, y1) = (x0.min(x), x1.max(x + 1), y0.min(y), y1.max(y + 1));
         }
@@ -628,7 +628,7 @@ impl Picture {
         // How far each point is from the nearest edge.
         let depth = |i: usize| (i % w).min(w - 1 - i % w).min(i / w).min(h - 1 - i / w);
         let (mut line, mut within) = (0, 0);
-        for (i, _) in self.bgra.chunks_exact(4).enumerate().filter(|(_, p)| p[3] > 12) {
+        for (i, _) in self.bgra.as_chunks::<4>().0.iter().enumerate().filter(|(_, p)| p[3] > 12) {
             match depth(i) {
                 d if d < LINE => line += 1,
                 d if d < w / 5 => within += 1,
@@ -638,7 +638,7 @@ impl Picture {
         // All around, but for its corners maybe.
         let framed = within == 0 && line >= 3 * w;
         if framed {
-            for (_, p) in self.bgra.chunks_exact_mut(4).enumerate().filter(|(i, _)| depth(*i) < LINE) {
+            for (_, p) in self.bgra.as_chunks_mut::<4>().0.iter_mut().enumerate().filter(|(i, _)| depth(*i) < LINE) {
                 p.fill(0);
             }
         }
@@ -707,7 +707,7 @@ mod tests {
         }
         let t = p.clone().trimmed();
         assert_eq!((t.width, t.height), (14, 14));
-        assert_eq!(t.bgra.chunks_exact(4).filter(|q| *q == [10, 20, 30, 255]).count(), 12 * 8);
+        assert_eq!(t.bgra.as_chunks::<4>().0.iter().filter(|q| **q == [10, 20, 30, 255]).count(), 12 * 8);
         // In a frame, as Windows gives a small one that was asked for large.
         let n = 160;
         let mut framed = Picture { width: n, height: n, bgra: vec![0; (n * n * 4) as usize] };

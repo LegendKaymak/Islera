@@ -30,7 +30,7 @@ shapes and words. That buys three things:
 | `renderer` | `Scene`, icons, paths, the edge light; `preview` draws to PNG |
 | `media` | What plays and which player to follow (no Windows in it) |
 | `system-monitor` | Rates and history from raw counters |
-| `island` | Behaviour and looks of the island, its eleven tabs |
+| `island` | Behaviour and looks of the island, its thirteen tabs |
 | `settings` | Every setting as a row of data, and the window's contents |
 | `platform-windows` | Windows 10 and 11: windows, compositor, Direct2D, media, audio, counters, tray |
 | `app` | Puts them together; the exe |
@@ -67,10 +67,24 @@ lies there.
 
 While a drop parts from the closed island, `Shape::drop` (`crates/renderer/src/drop.rs`) describes both as one outline made of arcs, and how deep any point lies inside it. The scene's fill, edge and shadow, the lens's maps and the compositor's clip all come from that one description; `Island::part` moves it.
 
-The desktop's blur is the compositor's host-backdrop brush, cut to the body's
-shape by a geometric clip. Tint, light and shadow are part of the scene. With
-Windows' transparency effects off, or the low-end profile on, the blur is left
-out and the tint gets denser.
+The compositor's host-backdrop brush is reserved for Windows 11 with
+transparency enabled. On Windows 10, `desktop_theme` makes both stops of a
+blur theme opaque. Transparent is a separate, explicit theme. The Dock raises
+the minimum opacity and edge contrast only for its own body.
+
+Liquid Glass reads the screen independently on build 19041 and above. The
+app checks Windows transparency, the blur preference, power and fullscreen
+conditions. It reads back WDA_EXCLUDEFROMCAPTURE for each visible surface
+before sampling, including surfaces created later. A failure resets all
+surfaces to WDA_NONE and selects opaque paint. A transient desktop read
+failure uses a clipped solid fill and retries through normal sampling.
+The settings window does not sample the desktop.
+
+The icon worker resolves packaged targets by family and application ID using
+the installed Appx manifest, then ranks PNG variants of that exact logo.
+Unplated assets take precedence. WIC decodes and trims before the existing
+size-specific cache. Ordinary shortcuts and missing assets retain the shell
+path. No package images are bundled with Islera.
 
 ## Memory
 

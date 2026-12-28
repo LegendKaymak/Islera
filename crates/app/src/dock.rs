@@ -253,8 +253,15 @@ impl DockPart {
     }
 
     /// Keeps the dock out of the pictures liquid glass takes of the screen.
-    pub fn bend(&self, on: bool) -> bool {
-        liquid::hide_from_capture(self.windows.seen, on)
+    pub fn bend(&mut self, on: bool) -> bool {
+        if !on {
+            self.liquid = Liquid::default();
+            self.sampling = Default::default();
+            self.seen.bright = false;
+            self.drawn = None;
+            self.cards = Default::default();
+        }
+        liquid::hide_from_capture(self.windows.seen, on, "dock")
     }
 
     /// Windows' taskbar away or back, as asked.
@@ -838,12 +845,12 @@ impl DockPart {
         if behind || !same {
             let glass = matches!(theme.backdrop, Backdrop::Blur | Backdrop::Liquid).then_some(Glass {
                 shape,
-                how: if bent { How::Liquid { soft: theme.soft } } else { How::Blurred },
+                how: if bent { How::Liquid { soft: theme.soft, fallback: theme.tint } } else { How::Blurred },
                 pane: f.pane,
             });
             self.liquid.beads = f.beads;
             let another = f.cards_glass.as_ref().map(|(shape, outline)| Another {
-                glass: Glass { shape: *shape, how: How::Liquid { soft: theme.soft }, pane: 0 },
+                glass: Glass { shape: *shape, how: How::Liquid { soft: theme.soft, fallback: themes[usize::from(self.cards.2.bright)].tint }, pane: 0 },
                 outline,
                 seen: f.cards_seen,
                 liquid: &mut self.cards.0,

@@ -25,6 +25,7 @@ pub mod net;
 pub mod notices;
 pub mod online;
 pub mod osd;
+mod package_icon;
 mod paint;
 pub mod pictures;
 pub mod programs;

@@ -34,16 +34,43 @@ use windows::Win32::Graphics::Gdi::{
     SRCCOPY, SelectObject,
 };
 use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_NULL};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowDisplayAffinity, PostThreadMessageW, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_NULL};
 use windows::core::{Error, GUID, Result};
 
 use crate::Handle;
 
-/// Keeps a window out of captures, or lets it in again. `false` when this
-/// Windows can't.
-pub fn hide_from_capture(h: Handle, on: bool) -> bool {
-    // SAFETY: our own window.
-    unsafe { SetWindowDisplayAffinity(h.hwnd(), if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) }.is_ok()
+/// All visible surfaces are our own top-level layered windows. On pre-2004
+/// systems 0x11 may be accepted as monitor-only (a black capture).
+pub fn hide_from_capture(h: Handle, on: bool, surface: &str) -> bool {
+    let report = |why: &str| {
+        crate::log::write(&format!("Liquid Glass [{surface}] on={on}: {why}"));
+        false
+    };
+    if on && !supports_exclusion(&crate::system::windows_build()) {
+        return report("WDA_EXCLUDEFROMCAPTURE requires build 19041 or newer");
+    }
+    let wanted = if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+    // SAFETY: the HWND is live and owned by this process. The query writes one DWORD.
+    unsafe {
+        let mut actual = 0;
+        if GetWindowDisplayAffinity(h.hwnd(), &mut actual).is_ok() && actual == wanted.0 {
+            return true;
+        }
+        if let Err(e) = SetWindowDisplayAffinity(h.hwnd(), wanted) {
+            return report(&format!("SetWindowDisplayAffinity failed: {e}"));
+        }
+        if let Err(e) = GetWindowDisplayAffinity(h.hwnd(), &mut actual) {
+            return report(&format!("GetWindowDisplayAffinity failed: {e}"));
+        }
+        if actual != wanted.0 {
+            return report(&format!("affinity readback {actual:#x}, expected {:#x}", wanted.0));
+        }
+    }
+    true
+}
+
+fn supports_exclusion(build: &str) -> bool {
+    build.parse::<u32>().is_ok_and(|b| b >= 19041)
 }
 
 /// A picture in memory that GDI can draw into.
@@ -116,6 +143,7 @@ pub struct Liquid {
     area: RectI,
     at: RectI,
     sum: u64,
+    failed: bool,
     /// Kept for its memory.
     maps: lens::Maps,
     /// Smaller pieces of glass on the body: its buttons.
@@ -385,10 +413,16 @@ impl Liquid {
         self.spare = had.or(self.spare.take());
         self.dib = seen.dib;
         if self.dib.is_none() {
+            if known || !self.failed {
+                crate::log::write("Liquid Glass: desktop read failed (DIB/BitBlt/GdiFlush), using solid fill until the next sample");
+            }
+            self.failed = true;
+            self.gpu = None;
             self.sum = 0;
             return known;
         }
-        self.measure()
+        self.failed = false;
+        self.measure() || !known
     }
 
     /// Where the body's part begins in the memory, and how long a row is.
@@ -407,7 +441,7 @@ impl Liquid {
         for j in 0..h {
             // Another column in each row.
             let line = &d.bytes()[from + j * row..][..w];
-            for p in line.chunks_exact(4).skip(j * 3 % 7).step_by(7) {
+            for p in line.as_chunks::<4>().0.iter().skip(j * 3 % 7).step_by(7) {
                 let v = u32::from_le_bytes([p[0], p[1], p[2], 0]);
                 sum = (sum ^ u64::from(v)).wrapping_mul(0x0100_0000_01b3);
                 light += u64::from(p[0]) + 6 * u64::from(p[1]) + 3 * u64::from(p[2]);
@@ -494,6 +528,16 @@ impl Liquid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn excludes_instead_of_blacking_out() {
+        for build in ["?", "18363"] {
+            assert!(!supports_exclusion(build));
+        }
+        for build in ["19041", "19045", "22000", "26100"] {
+            assert!(supports_exclusion(build));
+        }
+    }
 
     #[test]
     fn a_body_on_its_way_gets_room_but_never_past_the_screen() {

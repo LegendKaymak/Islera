@@ -302,7 +302,14 @@ impl Panel {
                 more: Some(open("ms-settings:bluetooth")),
             },
             Tile { icon: Icon::Moon, name: "qs.dark", says: String::new(), on: s.dark, does: Spot::Do(PanelEffect::Dark(!s.dark)), more: None },
-            Tile { icon: Icon::Microphone, name: "qs.mic", says: String::new(), on: s.hears == Some(true), does: Spot::Do(PanelEffect::Microphone), more: None },
+            Tile {
+                icon: Icon::Microphone,
+                name: "qs.mic",
+                says: String::new(),
+                on: s.hears == Some(true),
+                does: if s.hears.is_some() { Spot::Do(PanelEffect::Microphone) } else { open("ms-settings:sound") },
+                more: None,
+            },
             Tile { icon: Icon::Game, name: "qs.game", says: String::new(), on: m.game, does: Spot::Do(PanelEffect::Game), more: None },
             Tile { icon: Icon::Crop, name: "qs.shot", says: String::new(), on: false, does: Spot::Do(PanelEffect::Shot), more: None },
             Tile { icon: Icon::Desktop, name: "qs.project", says: String::new(), on: false, does: Spot::Do(PanelEffect::Project), more: None },
@@ -326,7 +333,7 @@ impl Panel {
             let sink = self.ease.glow(key(("qs-sink", i)), self.pressed.as_ref() == Some(&tile.does) && self.over(&r)).clamp(0.0, 1.0);
             // What is on squares up, as elsewhere in this program.
             let round = lerp(TILE / 2.0, 18.0, if t.expressive { on } else { 1.0 }).min(if t.expressive { 31.0 } else { radius_of(t) });
-            let off = if liquid { t.ink.fade(0.07 + 0.07 * heat) } else { t.container.alpha(0.45).mix(t.container, 0.6 * heat) };
+            let off = if liquid { t.ink.fade(0.07 + 0.07 * heat) } else { t.container.alpha(0.22).mix(t.container, 0.42 * heat) };
             let (sf, tf) = (s.cmds.len(), top.cmds.len());
             s.fill(r, round, off.mix(t.accent.mix(t.ink, 0.14 * heat), on));
             if liquid {
@@ -337,7 +344,7 @@ impl Panel {
                 eager(tile.icon, RectF::new(r.x + 12.0, r.y, 26.0, r.h), 21.0, ink, heat, top);
                 let words = RectF::new(r.x + 46.0, r.cy() - 17.0, r.w - 46.0 - 34.0, 17.0);
                 top.text(tr.get(tile.name), words, TextStyle::new(13.0, 650), ink);
-                top.text(tile.says, words.offset(0.0, 17.0), TextStyle::new(11.0, 500), ink.fade(0.8));
+                top.text(tile.says, words.offset(0.0, 17.0), TextStyle::new(11.0, 500), ink.fade(0.94));
             } else {
                 eager(tile.icon, RectF::new(r.x, r.y + 8.0, r.w, 26.0), 20.0, ink, heat, top);
                 top.text(tr.get(tile.name), RectF::new(r.x + 4.0, r.bottom() - 23.0, r.w - 8.0, 16.0), TextStyle::new(11.0, 600).center(), ink);
@@ -365,17 +372,20 @@ impl Panel {
             y += LEVEL;
         }
         let r = row(y);
-        let (level, muted) = m.volume.map_or((0.0, true), |v| (v.level, v.muted));
-        let loud = if muted || level <= 0.0 {
-            Icon::Mute
-        } else if level < 0.5 {
-            Icon::SpeakerLow
+        if let Some(Volume { level, muted }) = m.volume {
+            let loud = if muted || level <= 0.0 {
+                Icon::Mute
+            } else if level < 0.5 {
+                Icon::SpeakerLow
+            } else {
+                Icon::Speaker
+            };
+            self.button("mute", RectF::new(r.x, r.cy() - 17.0, 34.0, 34.0), loud, t, top, Spot::Do(PanelEffect::Mute));
+            self.level("volume", RectF::new(r.x + 42.0, r.cy() - 15.0, r.w - 42.0 - 40.0, 30.0), if muted { 0.0 } else { level }, t, top, Spot::Volume);
+            self.button("outputs", RectF::new(r.right() - 32.0, r.cy() - 17.0, 34.0, 34.0), Icon::Right, t, top, Spot::Go(Page::Outputs));
         } else {
-            Icon::Speaker
-        };
-        self.button("mute", RectF::new(r.x, r.cy() - 17.0, 34.0, 34.0), loud, t, top, Spot::Do(PanelEffect::Mute));
-        self.level("volume", RectF::new(r.x + 42.0, r.cy() - 15.0, r.w - 42.0 - 40.0, 30.0), if muted { 0.0 } else { level }, t, top, Spot::Volume);
-        self.button("outputs", RectF::new(r.right() - 32.0, r.cy() - 17.0, 34.0, 34.0), Icon::Right, t, top, Spot::Go(Page::Outputs));
+            self.wide_button(r.inset(4.0), tr.get("qs.sound-settings"), t, top, PanelEffect::Open("ms-settings:sound"));
+        }
 
         let foot = self.foot(body, t, top);
         if let Some(b) = m.battery {
@@ -654,7 +664,7 @@ impl Panel {
         let w = r.w / 7.0;
         for i in 0..7 {
             let at = RectF::new(r.x + i as f32 * w, r.y + 40.0, w, 18.0);
-            s.text(tr.get(day_short_key(i)), at, TextStyle::new(10.5, 600).center(), if i >= 5 { t.accent.fade(0.85) } else { t.faint() });
+            s.text(tr.get(day_short_key(i)), at, TextStyle::new(10.5, 600).center(), if i >= 5 { t.accent } else { t.dim() });
         }
         for (row, week) in month_grid(year, month).into_iter().enumerate() {
             for (i, day) in week.into_iter().enumerate() {
@@ -797,6 +807,16 @@ mod tests {
         assert_eq!(p.page, Page::Nets);
         assert_eq!(p.key(Key::Escape, &m), None);
         assert_eq!(p.key(Key::Escape, &m), Some(PanelEffect::Close));
+    }
+
+    #[test]
+    fn unavailable_audio_opens_settings_instead_of_moving_a_dummy_slider() {
+        let mut p = Panel::default();
+        p.open(PanelKind::Quick);
+        let m = PanelModel::default();
+        drawn(&mut p, &m);
+        assert!(!p.hits.iter().any(|(_, s)| matches!(s, Spot::Volume(_) | Spot::Do(PanelEffect::Mute | PanelEffect::Microphone))));
+        assert_eq!(p.hits.iter().filter(|(_, s)| *s == Spot::Do(PanelEffect::Open("ms-settings:sound"))).count(), 2);
     }
 
     #[test]

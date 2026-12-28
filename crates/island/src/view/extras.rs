@@ -286,7 +286,7 @@ impl Look<'_> {
             let (stem, ext) = name.rsplit_once('.').map_or((name.as_str(), ""), |(stem, ext)| (stem, ext));
             let suffix = if !ext.is_empty() && ext.chars().count() <= 5 { format!("….{ext}") } else { "…".into() };
             let mut short = stem.to_string();
-            while !short.is_empty() && words_width(&short, 11.0) + words_width(&suffix, 11.0) > cell.w - 15.0 {
+            while !short.is_empty() && words_width(&short, 11.0) + words_width(&suffix, 11.0) > cell.w - 21.0 {
                 short.pop();
             }
             name = short + &suffix;

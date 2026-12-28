@@ -194,8 +194,15 @@ impl<'a> Painter<'a> {
     /// The desktop as liquid glass shows it, before anything else is drawn
     /// there; cut to `cut`, and only as much there as it says.
     pub fn liquid(&mut self, l: &mut Liquid, g: Glass, cut: Cut, scale: f32, offset: POINT) -> Result<()> {
-        let How::Liquid { soft } = g.how else { return Ok(()) };
-        let Some(seen) = l.layers(self.ctx, scale, g.shape, soft)? else { return Ok(()) };
+        let How::Liquid { soft, fallback } = g.how else { return Ok(()) };
+        let Some(seen) = l.layers(self.ctx, scale, g.shape, soft)? else {
+            // A locked desktop or a failed capture must not expose unblurred text.
+            let brush = self.brush(&Paint::Solid(fallback.alpha(1.0)))?;
+            let r = g.shape.bounds();
+            return self.within(g, cut, scale, offset, |ctx, at| unsafe {
+                ctx.FillRectangle(&rect(RectF::new(at.x - 1.0, at.y - 1.0, r.w * scale + 2.0, r.h * scale + 2.0)), &brush);
+            });
+        };
         self.within(g, cut, scale, offset, |ctx, at| unsafe {
             ctx.DrawImage(&seen.clear, Some(&at), None, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_COMPOSITE_MODE_SOURCE_OVER);
             ctx.DrawImage(&seen.soft, Some(&at), None, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_COMPOSITE_MODE_SOURCE_OVER);

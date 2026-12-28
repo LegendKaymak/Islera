@@ -13,7 +13,7 @@ use hdx_core::geom::Anchor;
 use hdx_core::i18n::Tr;
 use hdx_core::lists::Shelf;
 use hdx_core::panel::Notice;
-use hdx_core::theme::{Backdrop, Found, Theme, ThemeId, resolve};
+use hdx_core::theme::{Backdrop, Found, Theme, ThemeId, desktop_theme, resolve};
 use hdx_core::update::{Release, State as Latest};
 use hdx_core::wallpapers::Pick;
 use hdx_core::{RectF, RectI};
@@ -119,7 +119,8 @@ struct App {
     theme: Theme,
     /// The user and Windows both want animations.
     moves: bool,
-    glass: bool,
+    host_blur: bool,
+    transparency: bool,
 
     graphics: Graphics,
     failures: u32,
@@ -435,7 +436,8 @@ impl App {
         let mut app = Self {
             theme: resolve(&cfg.appearance, &found),
             moves: true,
-            glass: true,
+            host_blur: false,
+            transparency: false,
             graphics,
             failures: 0,
             dock_failures: 0,
@@ -579,7 +581,9 @@ impl App {
 
     /// Windows' own switches that count here.
     fn read_windows(&mut self) {
-        self.glass = system::blurs();
+        self.host_blur = system::blurs();
+        self.transparency = system::transparency_on();
+        log::write(&format!("glass: host blur={}, transparency={}, build={}", self.host_blur, self.transparency, system::windows_build()));
         self.moves = system::animations_on();
         self.found.system = desktop::accent();
         if self.cfg.appearance.accent == AccentSource::Wallpaper {
@@ -662,31 +666,34 @@ impl App {
         }
     }
 
+    // Always visit every surface, including during rollback after a partial failure.
+    fn exclude_windows(&mut self, on: bool) -> bool {
+        let results = [
+            liquid::hide_from_capture(self.windows.seen, on, "island"),
+            self.dock.as_mut().is_none_or(|d| d.bend(on)),
+            self.start.as_mut().is_none_or(|s| s.bend(on)),
+            self.panel.as_mut().is_none_or(|p| p.bend(on)),
+            self.menu.as_mut().is_none_or(|m| m.bend(on)),
+        ];
+        results.into_iter().all(|ok| ok)
+    }
+
     /// The theme anew, from settings and found colours.
     fn look(&mut self) {
-        let mut a = self.cfg.appearance.clone();
-        // Windows paints blur as a flat colour then; a denser tint reads better.
-        a.blur &= self.glass && self.cfg.performance.allows_blur();
-        let bent = a.blur && a.theme == ThemeId::LiquidGlass;
-        // It costs a look at the screen again and again.
-        let may = bent && !self.clear && self.cfg.performance.allows_meter();
-        let works = liquid::hide_from_capture(self.windows.seen, may)
-            && self.dock.as_ref().is_none_or(|d| d.bend(may))
-            && self.start.as_ref().is_none_or(|s| s.bend(may))
-            && self.panel.as_ref().is_none_or(|p| p.bend(may))
-            && self.menu.as_ref().is_none_or(|m| m.bend(may))
-            && may;
+        let enabled = self.transparency && self.cfg.performance.allows_blur();
+        let may = enabled && self.cfg.appearance.blur && self.cfg.appearance.theme == ThemeId::LiquidGlass && !self.clear && self.cfg.performance.allows_meter();
+        let works = may && self.exclude_windows(true);
+        if !works && (may || self.bends) {
+            self.exclude_windows(false);
+            self.liquid = Liquid::default();
+            self.sampling = Default::default();
+        }
+        if works != self.bends || (may && !works) {
+            log::write(if works { "Liquid Glass: capture exclusion verified" } else { "Liquid Glass: solid fallback" });
+        }
         self.found.bright &= works;
         self.bends = works;
-        self.themes = [false, true].map(|bright| {
-            let mut t = resolve(&a, &Found { bright: bright && works, ..self.found });
-            if bent && !works {
-                // Windows' own blur then, dense enough to read on over any page.
-                t.backdrop = Backdrop::Blur;
-                t.tint = t.tint.alpha((f32::from(t.tint.3) / 255.0).max(0.5));
-            }
-            t
-        });
+        self.themes = [false, true].map(|bright| desktop_theme(&self.cfg.appearance, &Found { bright, ..self.found }, enabled && self.host_blur, works));
         self.theme = self.themes[usize::from(self.found.bright)];
         self.drawn = None;
         if let Some(s) = &mut self.settings {
@@ -1252,8 +1259,10 @@ impl App {
         if self.menu.is_none() {
             match MenuPart::new(&self.graphics) {
                 Ok(m) => {
-                    m.bend(self.bends);
                     self.menu = Some(m);
+                    if self.bends {
+                        self.look();
+                    }
                 }
                 Err(e) => log::write(&format!("menu: {e}")),
             }
@@ -1501,8 +1510,10 @@ impl App {
         if self.panel.is_none() {
             match PanelPart::new(&self.graphics) {
                 Ok(p) => {
-                    p.bend(self.bends);
                     self.panel = Some(p);
+                    if self.bends {
+                        self.look();
+                    }
                 }
                 Err(e) => {
                     log::write(&format!("panel: {e}"));
@@ -1602,7 +1613,7 @@ impl App {
                 if let Some(Err(e)) = self.audio.as_ref().map(|a| a.set_volume(v)) {
                     log::write(&format!("audio: {e}"));
                 }
-                self.model.volume = Some(Volume { level: v, muted: v <= 0.0 });
+                self.model.volume = self.audio.as_ref().and_then(Audio::volume).map(|(level, muted)| Volume { level, muted });
             }
             PanelEffect::Mute => {
                 if let Some(Err(e)) = self.audio.as_ref().map(Audio::toggle_mute) {
@@ -1681,8 +1692,10 @@ impl App {
         if self.start.is_none() {
             match StartPart::new(&self.graphics) {
                 Ok(s) => {
-                    s.bend(self.bends);
                     self.start = Some(s);
+                    if self.bends {
+                        self.look();
+                    }
                 }
                 Err(e) => log::write(&format!("start menu: {e}")),
             }
@@ -1772,11 +1785,8 @@ impl App {
         match e {
             Effect::Media(c) => self.media.act(c),
             Effect::SetVolume(v) => {
-                // Shown at once; Windows' answer comes a moment later.
-                if let Some(m) = &mut self.model.volume {
-                    *m = Volume { level: v, muted: v <= 0.0 };
-                }
                 said(self.audio.as_ref().map(|a| a.set_volume(v)));
+                self.model.volume = self.volume();
                 if !self.island.is_open() && self.cfg.island.volume_peek {
                     self.island.peek(Peek::Volume, self.model.now);
                 }
@@ -3094,7 +3104,7 @@ impl App {
         if behind || self.drawn.as_ref() != Some(&frame) {
             let glass = matches!(frame.backdrop, Backdrop::Blur | Backdrop::Liquid).then_some(Glass {
                 shape: frame.shape(),
-                how: if bent { How::Liquid { soft: frame.soft } } else { How::Blurred },
+                how: if bent { How::Liquid { soft: frame.soft, fallback: self.theme.tint } } else { How::Blurred },
                 pane: usize::MAX,
             });
             self.canvas.draw(&mut self.graphics, &frame.scene, &self.images, k, glass, &mut self.liquid)?;
@@ -3151,7 +3161,7 @@ impl App {
         s.last = Instant::now();
         s.moving = s.ui.step(dt, &self.cfg, moves);
         let mut t = s.ui.theme(&self.cfg, &self.found);
-        if !self.glass || !self.cfg.performance.allows_blur() {
+        if !self.host_blur || !self.cfg.performance.allows_blur() {
             // Nothing would show through but black.
             t.backdrop = Backdrop::Solid;
         }

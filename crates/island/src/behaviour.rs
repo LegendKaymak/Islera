@@ -1394,7 +1394,7 @@ impl Island {
         let seen = ((k - 0.5) / 0.4).clamp(0.0, 1.0);
         if let Some(d) = drop {
             if seen > 0.01 {
-                let pulse = (!self.still && cfg.lives()).then(|| (model.now % 60_000) as f32 / 1000.0);
+                let pulse = (!self.still && cfg.lives()).then_some((model.now % 60_000) as f32 / 1000.0);
                 let from = s.cmds.len();
                 told.draw(d.rect(body), theme, &self.ease, pulse, seen, s);
                 s.zoom(from, 0.7 + 0.3 * seen, d.x, body.cy());
@@ -1471,7 +1471,7 @@ impl Island {
         let pointer = self.pointer.filter(|_| self.held.is_none());
         let wave = if self.still { 0.0 } else { (model.now % WAVE_MS) as f32 / WAVE_MS as f32 };
         // Whole turns fit into a minute, so it goes round without a seam.
-        let pulse = (!self.still && cfg.lives()).then(|| (model.now % 60_000) as f32 / 1000.0);
+        let pulse = (!self.still && cfg.lives()).then_some((model.now % 60_000) as f32 / 1000.0);
         let cover = Cell::new(None);
         let behind = Cell::new(None);
         let flies = self.last_face.is_some() && model.art.is_some();

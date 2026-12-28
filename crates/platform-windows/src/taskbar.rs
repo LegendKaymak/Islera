@@ -270,7 +270,10 @@ fn known_path(entry: &str, resolve: impl Fn(&str) -> Option<String>) -> Option<S
 }
 
 /// Reads and frees a string the shell made.
-unsafe fn shell_string(p: PWSTR) -> Option<String> {
+pub(crate) unsafe fn shell_string(p: PWSTR) -> Option<String> {
+    if p.is_null() {
+        return None;
+    }
     // SAFETY: the shell's own allocation, freed once.
     let s = unsafe { p.to_string() }.ok();
     unsafe { CoTaskMemFree(Some(p.0 as *const _)) };
@@ -326,7 +329,7 @@ fn pin_of(list: &[u8]) -> Option<Pin> {
         let name = shell_string(item.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?).unwrap_or_default();
         let shortcut = entry_of(&parsing, parent.as_deref());
         let program = if shortcut.to_lowercase().ends_with(".lnk") {
-            target_of(&shortcut).unwrap_or_default()
+            crate::package_icon::item_id(&item).map(|id| format!("{APPS}{id}")).or_else(|| target_of(&shortcut)).unwrap_or_default()
         } else if shortcut.starts_with(APPS) {
             known_path(&shortcut, known_folder).unwrap_or_else(|| shortcut.clone())
         } else {

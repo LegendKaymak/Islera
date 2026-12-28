@@ -633,7 +633,12 @@ impl Look<'_> {
             |r, i, _, s, hits| {
                 let first = notes[i].lines().find(|l| !l.trim().is_empty());
                 let words = RectF::new(r.x + 10.0, r.y, r.w - 18.0, r.h);
-                s.text(first.unwrap_or(self.tr.get("note.empty")).trim(), words, TextStyle::new(12.5, 500), if first.is_some() { t.ink } else { t.faint() });
+                s.text(
+                    crate::view::caption(first.unwrap_or(self.tr.get("note.empty")).trim(), words.w, 12.5),
+                    words,
+                    TextStyle::new(12.5, 500),
+                    if first.is_some() { t.ink } else { t.faint() },
+                );
                 hits.push(Hit { rect: r, action: Action::Note(i), slider: false });
             },
         );

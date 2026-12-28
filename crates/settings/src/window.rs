@@ -505,7 +505,7 @@ impl Settings {
 
 /// Liquid glass in a preview: its rim is drawn, as no lens works there.
 fn lit(t: Theme) -> Theme {
-    if t.backdrop == Backdrop::Liquid { Theme { sheen: 1.0, ..t } } else { t }
+    if t.backdrop == Backdrop::Liquid { Theme { sheen: 1.0, tint: t.tint.alpha((f32::from(t.tint.3) / 255.0).max(0.56)), ..t } } else { t }
 }
 
 pub(crate) struct Draw<'a> {

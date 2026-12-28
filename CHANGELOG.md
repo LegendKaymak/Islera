@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.12.0 · 2026-12-28
+
+### Türkçe
+
+- Windows 10 22H2’de Liquid Glass, sistem bulanıklığından bağımsız olarak ekran örnekleyicisini kullanabiliyor. Ada, Dock, Başlat, paneller ve sağ tık menüsü için yakalama dışlama ayarı geri okunuyor. Hata durumunda neden günlüğe yazılıyor ve opak görünüm devreye giriyor.
+- Windows 10’da diğer bulanık temalar iki renkli geçişler dahil opak çiziliyor. Saydam tema ayrı kalıyor. Dock panelinin dolgusu ve kenar çizgisi güçlendirildi.
+- Dock, Başlat ve Arama için paket kimliğine göre yüksek çözünürlüklü, kutucuksuz simge seçimi ve yeni önbellek anahtarı eklendi. Uygun görsel bulunmazsa Windows simgesi kullanılıyor.
+- Hızlı ayarlar ve bildirim takviminde kontrast artırıldı. Ses aygıtı olmadığında ses ayarlarına bağlantı gösteriliyor. Notlar, Raf ve pencere kartlarında uzun etiketler kısaltılıyor.
+- Deneme betiği ayrı bir taşınabilir profil kullanıyor, bildirim izinlerine dokunmuyor ve 13 sekmenin hepsini geziyor.
+
+### English
+
+- Separate desktop sampling for Liquid Glass from compositor blur on Windows 10 22H2. Check display affinity on each window, including newly created menus. Roll back partial exclusion and log failures. Paint a solid surface when capture is unavailable.
+- Use opaque fills and gradients for other blur themes on Windows 10. Keep Transparent distinct. Strengthen the Dock background and its edge.
+- Resolve packaged icons by application ID, prefer large unplated assets and refresh the icon cache for Dock, Start and Search. Keep the shell fallback.
+- Improve quick settings and calendar contrast, offer sound settings when devices are absent and shorten long captions in Notes, Shelf and window cards.
+- Run desktop trials in a separate portable profile with existing notification permissions and cover all 13 tabs.
+
 ## 2.11.0
 
 - Everything moves at the pace of the screen, on 144 Hz too, and no longer at

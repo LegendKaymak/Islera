@@ -105,8 +105,14 @@ impl PanelPart {
     }
 
     /// Keeps it out of the pictures liquid glass takes of the screen.
-    pub fn bend(&self, on: bool) -> bool {
-        liquid::hide_from_capture(self.windows.seen, on)
+    pub fn bend(&mut self, on: bool) -> bool {
+        if !on {
+            self.liquid = Liquid::default();
+            self.sampling = Default::default();
+            self.seen.bright = false;
+            self.drawn = None;
+        }
+        liquid::hide_from_capture(self.windows.seen, on, "panel")
     }
 
     /// Opens over `from`, the place on the dock that was clicked; the dock's
@@ -286,7 +292,7 @@ impl PanelPart {
         if behind || self.drawn.as_ref().is_none_or(|(s, z)| *s != f.scene || *z != size) {
             let glass = matches!(theme.backdrop, Backdrop::Blur | Backdrop::Liquid).then_some(Glass {
                 shape,
-                how: if bent { How::Liquid { soft: theme.soft } } else { How::Blurred },
+                how: if bent { How::Liquid { soft: theme.soft, fallback: theme.tint } } else { How::Blurred },
                 pane: f.pane,
             });
             self.liquid.beads = f.beads;

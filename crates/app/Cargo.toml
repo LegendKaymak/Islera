@@ -1,6 +1,6 @@
 [package]
 name = "islera"
-description = "Islera: a Dynamic Island for the Windows 11 desktop"
+description = "Islera: a Dynamic Island for Windows 10 and 11"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,7 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 hdx-core.workspace = true
 hdx-island.workspace = true
 hdx-media.workspace = true

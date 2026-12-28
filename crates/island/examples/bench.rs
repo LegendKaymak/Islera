@@ -61,7 +61,7 @@ fn main() {
     let px = vec![7u8; 700 * 325 * 4];
     time("hash of 700x325", 400, |_| {
         let (mut s, mut l) = (1u64, 0u64);
-        for p in px.chunks_exact(4).step_by(7) {
+        for p in px.as_chunks::<4>().0.iter().step_by(7) {
             s = (s ^ u64::from(u32::from_le_bytes([p[0], p[1], p[2], 0]))).wrapping_mul(0x0100_0000_01b3);
             l += u64::from(p[0]) + 6 * u64::from(p[1]);
         }

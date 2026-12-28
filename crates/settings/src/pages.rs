@@ -252,7 +252,7 @@ impl Page {
                 row("set.accent-hue", slider!(0.0, 360.0, 1.0, Show::Degrees, appearance.custom.accent_hue)).when(custom),
                 row("set.custom-blur", toggle!(appearance.custom.blur)).when(custom),
                 row("set.accent", choice!(&["accent.theme", "accent.system", "accent.wallpaper", "accent.artwork"], ACCENTS, appearance.accent)),
-                row("set.blur", toggle!(appearance.blur)),
+                row("set.blur", toggle!(appearance.blur)).note("set.blur.d"),
                 row("set.opacity", slider!(0.0, 1.0, 0.05, Show::Percent, appearance.opacity)).when(|c| !liquid(c)),
                 row("set.glass", slider!(0.0, 1.0, 0.05, Show::Percent, appearance.opacity)).note("set.glass.d").when(liquid),
                 row("set.radius", slider!(0.0, 1.5, 0.05, Show::Percent, appearance.corner_radius)),

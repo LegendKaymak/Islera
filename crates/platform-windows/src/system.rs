@@ -91,7 +91,8 @@ pub fn transparency_on() -> bool {
 
 /// Windows' build number, for the log.
 pub fn windows_build() -> String {
-    text(HKEY_LOCAL_MACHINE, w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), w!("CurrentBuildNumber")).unwrap_or_else(|| "?".into())
+    static BUILD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BUILD.get_or_init(|| text(HKEY_LOCAL_MACHINE, w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), w!("CurrentBuildNumber")).unwrap_or_else(|| "?".into())).clone()
 }
 
 /// Windows 10, and the servers with its desktop: 11 begins with 22000.

@@ -1,7 +1,7 @@
 //! Every theme over a dark and a white desktop: draws the dock, its cards and
 //! menus, the Start menu, the island and the settings, and measures whether
 //! every word can be read:
-//! `cargo run --release -p hdx-settings --example themes -- <out>`
+//! `cargo run --release -p hdx-settings --example themes -- <out> [opacity] [win10|solid]`
 
 use std::path::Path;
 
@@ -9,9 +9,9 @@ use hdx_core::config::{Config, Tab};
 use hdx_core::dock::{App, Window};
 use hdx_core::i18n::{Lang, Tr};
 use hdx_core::jumps::{Group, How, Thing, Title};
-use hdx_core::theme::{Backdrop, Found, Theme, ThemeId, resolve};
+use hdx_core::theme::{Backdrop, Found, Theme, ThemeId, desktop_theme};
 use hdx_core::{RectF, Rgba};
-use hdx_island::{Answer, Battery, Dock, DockModel, Island, Kind, Menu, MenuFacts, MenuOf, Model, Peek, Start, StartModel, Status, Volume};
+use hdx_island::{Answer, Battery, Dock, DockModel, Island, Kind, Menu, MenuFacts, MenuOf, Model, Panel, PanelKind, PanelModel, Peek, Start, StartModel, Status, Volume};
 use hdx_renderer::path::Shape;
 use hdx_renderer::preview::{Fonts, draw, frost, refract, rim_light};
 use hdx_renderer::{Cmd, Images, Scene};
@@ -144,6 +144,15 @@ fn surfaces(c: &Config, t: &Theme, tr: Tr) -> Vec<(&'static str, Seen)> {
         f = s.frame(&sm, c, t, tr);
     }
     out.push(("start", Seen { scene: f.scene, canvas: f.canvas, glass: vec![body(f.body, f.radius)], pane: f.pane }));
+    // No hardware and no notification access are valid states on a desktop.
+    let panel_model = PanelModel { volume: model.volume, switches: Some(Default::default()), denied: true, ..Default::default() };
+    for (name, kind) in [("quick", PanelKind::Quick), ("notices", PanelKind::Notices)] {
+        let mut panel = Panel::default();
+        panel.open(kind);
+        panel.step(1.0 / 60.0, c, false, &panel_model);
+        let f = panel.frame(&panel_model, c, t, tr);
+        out.push((name, Seen { scene: f.scene, canvas: f.canvas, glass: vec![body(f.body, f.radius)], pane: f.pane }));
+    }
     // The island: closed with the volume, and open.
     let mut island = |name, tab: Option<Tab>| {
         let mut i = Island::default();
@@ -169,7 +178,10 @@ fn surfaces(c: &Config, t: &Theme, tr: Tr) -> Vec<(&'static str, Seen)> {
         let mut s = Settings::default();
         s.page = page;
         let found = Found::default();
-        let t = s.theme(c, &found);
+        let mut t = s.theme(c, &found);
+        if std::env::args().nth(3).is_some() {
+            t.backdrop = Backdrop::Solid;
+        }
         let scene = s.frame(c, &t, &found, &model, tr);
         out.push((name, Seen { scene, canvas: WINDOW, glass: vec![body(RectF::new(-1.0, -1.0, WINDOW.0 + 2.0, WINDOW.1 + 2.0), 0.0)], pane: usize::MAX }));
     }
@@ -180,7 +192,8 @@ fn main() {
     let out = std::env::args().nth(1).unwrap_or_else(|| "docs/themes".into());
     let out = Path::new(&out);
     std::fs::create_dir_all(out).unwrap();
-    let dir = Path::new("/usr/share/fonts/opentype/inter");
+    let fonts_dir = std::env::var("ISLERA_INTER").unwrap_or_else(|_| "/usr/share/fonts/opentype/inter".into());
+    let dir = Path::new(&fonts_dir);
     let files = [(400, "Inter-Regular.otf"), (500, "Inter-Medium.otf"), (600, "Inter-SemiBold.otf"), (700, "Inter-Bold.otf")].map(|(w, f)| (w, dir.join(f)));
     let fonts = Fonts::load(&files.iter().map(|(w, p)| (*w, p.as_path())).collect::<Vec<_>>()).unwrap();
     let images = Images::default();
@@ -197,7 +210,8 @@ fn main() {
         c.dock.enabled = true;
         for (desk, bright) in [(Rgba::rgb(0x10151C), false), (Rgba::rgb(0xF6F7F9), true)] {
             // Liquid glass turns with what is behind it, as in the app.
-            let t = resolve(&c.appearance, &Found { bright: bright && id == ThemeId::LiquidGlass, ..Default::default() });
+            let mode = std::env::args().nth(3).unwrap_or_default();
+            let t = desktop_theme(&c.appearance, &Found { bright: bright && id == ThemeId::LiquidGlass, ..Default::default() }, mode.is_empty(), mode != "solid");
             for (name, s) in surfaces(&c, &t, tr) {
                 let under = painted(&s, &t, false, desk, &images, &fonts);
                 // Days of the months around this one are pale on purpose.

@@ -28,6 +28,24 @@ use crate::motion::{self, LIFE_MS, lerp};
 use crate::panel::PanelKind;
 use crate::view::sky_icon;
 
+/// Keep the long edge visible on a wallpaper of the same colour, without
+/// tinting the icons or changing the island and menus.
+fn dock_panel(t: &Theme) -> Theme {
+    let floor = match t.backdrop {
+        Backdrop::Liquid => {
+            if t.is_light() {
+                0.54
+            } else {
+                0.48
+            }
+        }
+        Backdrop::Solid => 1.0,
+        Backdrop::Blur | Backdrop::Clear => 0.90,
+    };
+    let dense = |c: Rgba| c.alpha((f32::from(c.3) / 255.0).max(floor));
+    Theme { tint: dense(t.tint), wash: t.wash.map(dense), border: t.border.max(if t.is_light() { 0.25 } else { 0.31 }), shadow: t.shadow.max(0.36), ..*t }
+}
+
 /// How much the button under the pointer grows.
 const MOST: f32 = 0.55;
 /// Room above the buttons for the name and for growing.
@@ -650,7 +668,7 @@ impl Dock {
         // What lies on the glass is drawn after all of the glass: a grown
         // button stands in front of the pane's edge.
         let (mut s, mut top) = (Scene::default(), Scene::default());
-        s.body(orient(body), radius, t, 18.0);
+        s.body(orient(body), radius, &dock_panel(t), 18.0);
         self.hits.clear();
         let mut x = (w - row) / 2.0;
         let (mut named, mut named_icon, mut lifted) = (None, None, None);
@@ -1318,6 +1336,21 @@ mod tests {
     fn middle(d: &Dock, slot: Slot) -> (f32, f32) {
         let r = d.hits.iter().find(|(_, s)| *s == slot).unwrap().0;
         (r.cx(), r.bottom() - 20.0)
+    }
+
+    #[test]
+    fn dock_has_a_continuous_edge_even_at_minimum_opacity() {
+        for theme in hdx_core::theme::ThemeId::ALL {
+            let a = hdx_core::config::Appearance { theme, opacity: 0.0, border: 0.0, shadow: 0.0, ..Default::default() };
+            for bright in [true, false] {
+                let t = resolve(&a, &Found { bright, ..Default::default() });
+                let panel = dock_panel(&t);
+                assert_eq!(panel.backdrop, t.backdrop);
+                assert!(panel.tint.3 >= if t.backdrop == Backdrop::Liquid { 122 } else { 229 });
+                assert!(panel.wash.is_none_or(|c| c.3 >= 229));
+                assert!(panel.border >= 0.25 && panel.shadow >= 0.36);
+            }
+        }
     }
 
     #[test]

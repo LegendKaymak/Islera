@@ -213,7 +213,7 @@ fn a_program_s_icon_comes_to_the_dock_and_hears_its_clicks() {
 #[test]
 fn every_pair_of_windows_can_be_made_moved_and_taken_down() {
     let _alone = alone_with_the_island();
-    for make in [IslandWindows::new, IslandWindows::dock, IslandWindows::start, IslandWindows::menu] {
+    for make in [IslandWindows::new, IslandWindows::dock, IslandWindows::start, IslandWindows::panel, IslandWindows::menu] {
         let mut w = make().unwrap();
         w.place(RectI { left: 10, top: 10, right: 410, bottom: 110 }, RectI { left: 100, top: 20, right: 300, bottom: 60 });
         w.show(true);

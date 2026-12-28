@@ -104,7 +104,7 @@ fn grab(at: RectI) -> Result<(u32, u32, Vec<u8>)> {
         let _ = DeleteDC(dc);
         ReleaseDC(None, screen);
         let mut px = copied?;
-        px.chunks_exact_mut(4).for_each(|p| p[3] = 0xFF);
+        px.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 0xFF);
         Ok((w as u32, h as u32, px))
     }
 }
@@ -146,9 +146,9 @@ fn encode(w: u32, h: u32, px: &[u8], container: GUID, see_through: bool) -> Resu
     let wic = wic()?;
     // SAFETY: as in `read`; the quality's name lives until it is written.
     unsafe {
-        let solid = !see_through || px.chunks_exact(4).all(|p| p[3] == 0xFF);
+        let solid = !see_through || px.as_chunks::<4>().0.iter().all(|p| p[3] == 0xFF);
         let source: IWICBitmapSource = if solid {
-            let white: Vec<u8> = px.chunks_exact(4).flat_map(|p| [0, 1, 2].map(|i| p[i].saturating_add(255 - p[3]))).collect();
+            let white: Vec<u8> = px.as_chunks::<4>().0.iter().flat_map(|p| [0, 1, 2].map(|i| p[i].saturating_add(255 - p[3]))).collect();
             wic.CreateBitmapFromMemory(w, h, &GUID_WICPixelFormat24bppBGR, w * 3, &white)?.cast()?
         } else {
             let all = wic.CreateBitmapFromMemory(w, h, &GUID_WICPixelFormat32bppPBGRA, w * 4, px)?;

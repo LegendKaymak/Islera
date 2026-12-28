@@ -186,12 +186,25 @@ pub(crate) fn picture_of(path: &str, px: i32) -> Result<Picture> {
 /// A program's icon for the dock, as large as Windows has it and without
 /// empty room around it.
 pub(crate) fn icon_of(path: &str) -> Result<Picture> {
+    const APPS: &str = "shell:AppsFolder\\";
+    if path.get(..APPS.len()).is_some_and(|s| s.eq_ignore_ascii_case(APPS))
+        && let Some(p) = crate::package_icon::picture(&path[APPS.len()..])
+    {
+        return Ok(p);
+    }
     // SAFETY: as in `picture_of`.
-    icon_from(&unsafe { SHCreateItemFromParsingName(&HSTRING::from(path), None) }?)
+    let item = unsafe { SHCreateItemFromParsingName(&HSTRING::from(path), None) }?;
+    if path.to_ascii_lowercase().ends_with(".lnk") {
+        return icon_of_item(&item);
+    }
+    icon_from(&windows::core::Interface::cast(&item)?)
 }
 
 /// The same for a thing of the shell that may have no path.
 pub(crate) fn icon_of_item(item: &windows::Win32::UI::Shell::IShellItem) -> Result<Picture> {
+    if let Some(p) = crate::package_icon::item_id(item).and_then(|id| crate::package_icon::picture(&id)) {
+        return Ok(p);
+    }
     icon_from(&windows::core::Interface::cast(item)?)
 }
 
@@ -237,8 +250,8 @@ unsafe fn pixels(bmp: HBITMAP) -> Result<Picture> {
             return Err(windows::core::Error::empty());
         }
         // Thumbnails come without a fourth byte: they are solid.
-        if bgra.chunks_exact(4).all(|p| p[3] == 0) {
-            bgra.chunks_exact_mut(4).for_each(|p| p[3] = 0xFF);
+        if bgra.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
+            bgra.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 0xFF);
         }
         Ok(Picture { width: w as u32, height: h as u32, bgra })
     }
