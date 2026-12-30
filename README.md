@@ -5,7 +5,7 @@ By Legend Kaymak. [Türkçe](README.tr.md)
 
 ![The open island, media](docs/pictures/open-media.png)
 
-> **[Download the newest version](https://github.com/LegendKaymak/Islera/releases/latest)**: take `Islera-2.12.0-portable.zip`, unpack it and start `islera.exe`. Tried on Windows Server 2025 and 2022, which have the desktops of Windows 11 and 10. See [testing notes](TESTING.md).
+> **[Download the newest version](https://github.com/LegendKaymak/Islera/releases/latest)**: take `Islera-2.13.1-portable.zip`, unpack it and start `islera.exe`. Tried on Windows Server 2025 and 2022, which have the desktops of Windows 11 and 10. See [testing notes](TESTING.md).
 
 For Liquid Glass on Windows 10, enable transparency effects in Windows and background blur in Islera, and select Balanced or Smooth. If capture exclusion cannot be verified, the surface stays solid. Other blur themes use solid backgrounds on Windows 10. Active Liquid Glass surfaces may be absent from screen sharing.
 
@@ -37,7 +37,7 @@ For Liquid Glass on Windows 10, enable transparency effects in Windows and backg
 - Wallpapers tab: calm, nature, space, city, minimal, anime, Bing's picture of the day and photos, cut to your screen; your own wallpaper is kept and one click away; optionally a new one every day
 - No account, no telemetry. It fetches only those logos (from Google's icon service, once, can be switched off) and wallpapers (from Wallhaven, Picsum and Bing, only while you use the tab or Daily is on), the weather (Open-Meteo, only the city you typed or your rough position if you allowed it), lyrics (LRCLIB, only when switched on) and newer versions of itself (GitHub, can be switched off); AI and web search open in your browser
 
-- Dock on the bottom, left or right edge, in the island's theme (opt-in): your Windows pins and open apps, Start, Search and Show desktop, the weather, quick settings (Win+A) and the clock (Win+N) at its end, icons that grow under the pointer and can be dragged to another place; an app that calls hops
+- Dock on the bottom, left or right edge, in the island's theme (opt-in): your Windows pins and open apps, Start and Search, the weather, quick settings (Win+A) and the clock (Win+N) at its end, icons that grow under the pointer and can be dragged to another place; it lies on maximised windows, and its last button puts it away; an app that calls hops
 - An app's icon shows how far its download has come and its sign for unread messages, and gets a tick when the work is done
 - While Windows' taskbar is hidden, other programs' icons next to the clock stand on the dock
 - Every window of an app as a card with a live picture above its dock button; a click goes to it, the cross closes it

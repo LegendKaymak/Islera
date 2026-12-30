@@ -29,9 +29,9 @@ use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWi
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, UnregisterHotKey,
-    VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_MENU, VK_NUMLOCK, VK_RETURN, VK_RIGHT, VK_SCROLL, VK_SHIFT, VK_SPACE,
-    VK_TAB, VK_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
+    GetKeyState, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_WIN, RegisterHotKey, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+    UnregisterHotKey, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F20, VK_F21, VK_F22, VK_F24, VK_HOME, VK_LEFT, VK_MENU, VK_NUMLOCK,
+    VK_RETURN, VK_RIGHT, VK_SCROLL, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
 };
 use windows::Win32::UI::Input::{
     GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEKEYBOARD, RegisterRawInputDevices,
@@ -65,6 +65,15 @@ const FLASHES: u32 = HSHELL_REDRAW | HSHELL_HIGHBIT;
 const HOTKEY: i32 = 1;
 const STRIP_KEY: i32 = 2;
 const MIC_KEY: i32 = 3;
+/// What `winkey` presses instead of the keys the dock takes from Windows, and
+/// with what.
+const DOCK_KEYS: [(i32, VIRTUAL_KEY, HOT_KEY_MODIFIERS, DockKey); 5] = [
+    (7, VK_F24, MOD_WIN, DockKey::Start),
+    (8, VK_F24, MOD_CONTROL, DockKey::Start),
+    (9, VK_F20, MOD_WIN, DockKey::Search),
+    (10, VK_F21, MOD_WIN, DockKey::Notices),
+    (11, VK_F22, MOD_WIN, DockKey::Quick),
+];
 /// Louder, quieter, mute.
 const VOLUME_KEYS: [(i32, VIRTUAL_KEY, VolumeKey); 3] = [(4, VK_VOLUME_UP, VolumeKey::Up), (5, VK_VOLUME_DOWN, VolumeKey::Down), (6, VK_VOLUME_MUTE, VolumeKey::Mute)];
 
@@ -87,6 +96,15 @@ pub enum Key {
     SelectAll,
     Paste,
     Copy,
+}
+
+/// What the dock opens with a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DockKey {
+    Start,
+    Search,
+    Quick,
+    Notices,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +142,8 @@ pub enum Event {
     StripKey,
     /// Ctrl+Alt+M: the microphone is to be switched.
     MicKey,
+    /// The Windows key, or one with it that the dock has something for.
+    Dock(DockKey),
     /// The keyboard's own keys for the volume, while they are ours.
     Volume(VolumeKey),
     TrayClick,
@@ -352,6 +372,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 match wp.0 as i32 {
                     STRIP_KEY => Event::StripKey,
                     MIC_KEY => Event::MicKey,
+                    k if let Some(d) = DOCK_KEYS.iter().find(|d| d.0 == k) => Event::Dock(d.3),
                     k if VOLUME_KEYS.iter().any(|v| v.0 == k) => Event::Volume(VOLUME_KEYS[(k - VOLUME_KEYS[0].0) as usize].2),
                     _ => Event::Hotkey,
                 },
@@ -811,6 +832,24 @@ pub fn set_volume_keys(h: Handle, on: bool) -> bool {
         let all = !on || VOLUME_KEYS.iter().all(|(id, key, _)| RegisterHotKey(Some(h.hwnd()), *id, HOT_KEY_MODIFIERS(0), u32::from(key.0)).is_ok());
         if !all {
             for (id, ..) in VOLUME_KEYS {
+                let _ = UnregisterHotKey(Some(h.hwnd()), id);
+            }
+        }
+        all
+    }
+}
+
+/// Ready for what `winkey` presses, or no longer. False when another program
+/// has one of them.
+pub fn set_dock_keys(h: Handle, on: bool) -> bool {
+    // SAFETY: our own window.
+    unsafe {
+        for (id, ..) in DOCK_KEYS {
+            let _ = UnregisterHotKey(Some(h.hwnd()), id);
+        }
+        let all = !on || DOCK_KEYS.iter().all(|(id, key, with, _)| RegisterHotKey(Some(h.hwnd()), *id, *with | MOD_NOREPEAT, u32::from(key.0)).is_ok());
+        if !all {
+            for (id, ..) in DOCK_KEYS {
                 let _ = UnregisterHotKey(Some(h.hwnd()), id);
             }
         }

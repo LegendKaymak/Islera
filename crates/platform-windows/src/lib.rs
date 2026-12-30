@@ -40,6 +40,7 @@ pub mod update;
 pub mod wallpapers;
 pub mod watch;
 pub mod window;
+pub mod winkey;
 
 pub use windows::core::{Error, Result};
 

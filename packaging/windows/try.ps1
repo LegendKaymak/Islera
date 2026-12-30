@@ -55,6 +55,12 @@ public static class Desk {
         // The test profile uses 36-unit buttons and a bottom dock.
         Click((inset < 0 ? r.r : r.l) + (int)Math.Round(k * inset), r.b - (int)Math.Round(k * 23), right);
     }
+    // The dock as it is felt: left, top, right, bottom.
+    public static int[] DockAt() {
+        R r;
+        GetWindowRect(FindWindowW("Islera.DockPointer", null), out r);
+        return new int[] { r.l, r.t, r.r, r.b };
+    }
     public static void Tab(int index, bool battery) {
         IntPtr h = FindWindowW("Islera.Pointer", null);
         R r;
@@ -112,7 +118,8 @@ function Stop-Islera($name, $p) {
     if ($log -match 'PANIC|drawing failed|be drawn and stays away|graphics, dock') { $wrong.Add("${name}: see its log") }
 }
 
-# How much of the screen's foot Windows keeps free; the dock's own strip is 68.
+# How much of the screen's foot Windows keeps free: nothing, the dock lies on the
+# windows.
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -126,7 +133,7 @@ public static class Foot {
 function Foot($name) {
     $kept = [Foot]::Kept()
     Write-Host "${name}: $kept pixels kept free at the screen's foot"
-    if ($kept -gt (75 * [Desk]::Scale())) { $wrong.Add("${name}: $kept pixels are kept free at the foot") }
+    if ($kept -gt 1) { $wrong.Add("${name}: $kept pixels are kept free at the foot") }
 }
 
 function Config($theme, $more = @{}) {
@@ -174,6 +181,17 @@ if (![Desk]::Shown("Islera.Panel")) { $wrong.Add("Quick settings did not appear"
 [Desk]::Dock(-76, $false); Start-Sleep 5; Picture '4-notices'
 if (![Desk]::Shown("Islera.Panel")) { $wrong.Add("Notifications did not appear") }
 [Desk]::Keys($esc); Start-Sleep 1
+# The keys that open what the dock has: Islera's comes, Windows' own doesn't.
+[Desk]::Keys($win); Start-Sleep 3; Picture 'key-start'
+if (![Desk]::Shown("Islera.Start")) { $wrong.Add("The Windows key did not open Islera's Start") }
+[Desk]::Keys($win); Start-Sleep 2; Picture 'key-start-again'
+if ([Desk]::Shown("Islera.Start")) { $wrong.Add("The Windows key did not close Islera's Start") }
+foreach ($k in @{ n = 'A'; c = 0x41 }, @{ n = 'N'; c = 0x4E }) {
+    [Desk]::Keys($win, $k.c); Start-Sleep 3; Picture "key-$($k.n)"
+    if (![Desk]::Shown("Islera.Panel")) { $wrong.Add("Win+$($k.n) did not open Islera's panel") }
+    [Desk]::Keys($esc); Start-Sleep 1
+}
+[Desk]::Keys($win, 0x53); Start-Sleep 2; Picture 'key-S'; [Desk]::Keys($esc); Start-Sleep 1
 # The island's sections, one after the other.
 [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 1
 # Use the pointer window to account for the current scale and position.
@@ -246,6 +264,39 @@ Start-Sleep 6; [Desk]::Keys($ctrl, $alt, $h); Start-Sleep 3
 [Desk]::Tab(12, ([Windows.Forms.SystemInformation]::PowerStatus.BatteryChargeStatus -ne [Windows.Forms.BatteryChargeStatus]::NoSystemBattery))
 Start-Sleep 1; Picture '6-blur'
 Stop-Islera 'blur' $p
+
+# A maximised window goes down to the screen's foot, and the dock lies on it in
+# the shape it has. Its last button puts it down, and the tab brings it back.
+foreach ($theme in 'expressive', 'liquid-glass') {
+    $p = Start-Islera (Config $theme)
+    Start-Sleep 7; $was = [Desk]::DockAt()
+    $big = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-Command', @'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$f = New-Object Windows.Forms.Form
+$f.Text = 'Big'; $f.BackColor = 'SteelBlue'; $f.WindowState = 'Maximized'
+$t = New-Object Windows.Forms.Timer; $t.Interval = 60000; $t.Add_Tick({ $f.Close() })
+$f.Add_Shown({ $f.Activate(); $t.Start() })
+[Windows.Forms.Application]::Run($f)
+'@
+    Start-Sleep 8; Picture "wide-1-$theme"
+    $at = [Desk]::DockAt(); $kept = [Foot]::Kept()
+    Write-Host "wide, ${theme}: the dock is at $at, $kept pixels kept free"
+    if ($kept -gt 1) { $wrong.Add("wide, ${theme}: $kept pixels are left under the window") }
+    if (($at[3] - $at[1]) -ne ($was[3] - $was[1]) -or $at[3] -ne $was[3] -or $at[0] -lt 20) { $wrong.Add("wide, ${theme}: the dock changed its shape") }
+    [Desk]::Dock(-26, $false); Start-Sleep -Milliseconds 150; Picture "wide-2-$theme"
+    Start-Sleep 2; Picture "wide-3-$theme"
+    $at = [Desk]::DockAt(); $kept = [Foot]::Kept()
+    Write-Host "down, ${theme}: the tab is at $at, $kept pixels kept free"
+    if ($kept -gt 1) { $wrong.Add("down, ${theme}: $kept pixels are still kept free") }
+    if (($at[2] - $at[0]) -gt 120) { $wrong.Add("down, ${theme}: more than the tab is left") }
+    [Desk]::Click(($at[0] + $at[2]) / 2, ($at[1] + $at[3]) / 2, $false); Start-Sleep 2; Picture "wide-4-$theme"
+    $at = [Desk]::DockAt()
+    if (($at[2] - $at[0]) -lt 200) { $wrong.Add("back, ${theme}: the tab didn't bring the dock back") }
+    Stop-Process $big -ErrorAction SilentlyContinue
+    Start-Sleep 3; Picture "wide-5-$theme"
+    Foot "wide, $theme"
+    Stop-Islera "wide-$theme" $p
+}
 
 # Something that fills the screen and is called a game: the strip, by itself.
 $p = Start-Islera (Config 'dark' @{ strip = @{ on = $true; games = @('powershell') } })

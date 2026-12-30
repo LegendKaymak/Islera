@@ -76,6 +76,10 @@ const DONE: Rgba = Rgba::rgb(0x2FB457);
 /// A bar of unknown length goes there and back in so long, a step at a time.
 const BUSY_MS: u64 = 1700;
 const BUSY_STEP: u64 = 33;
+/// The tab that stays when it is put down, and how far from the corner: the
+/// scroll bar of a window that fills the screen ends there.
+const TAB: (f32, f32) = (48.0, 20.0);
+const TAB_IN: f32 = 26.0;
 /// Farther than this a press becomes a move.
 const DRAG: f32 = 6.0;
 
@@ -102,6 +106,10 @@ pub struct DockModel {
     pub calls: Vec<u64>,
     /// What programs say of a window's button.
     pub says: HashMap<u64, Says>,
+    /// How long its edge of the screen is, in units; 0 where nobody asked.
+    pub edge_long: f32,
+    /// Put down with its last button: only a tab stays in the corner.
+    pub lowered: bool,
 }
 
 /// How far a window's work has come, a download say, and a sign for its icon.
@@ -193,8 +201,8 @@ pub enum DockEffect {
     Start,
     /// The island's search.
     Search,
-    /// Every window aside, or back.
-    Desktop,
+    /// Down out of the way, or up again.
+    Lower,
     /// Windows' quick settings: sound, net, brightness.
     Quick,
     /// Windows' notifications and calendar.
@@ -223,7 +231,8 @@ enum Slot {
     Icon(usize),
     Quick,
     Clock,
-    Desktop,
+    /// Puts the dock down, and brings it up again.
+    Lower,
 }
 
 impl Slot {
@@ -232,7 +241,7 @@ impl Slot {
         matches!(self, Slot::Weather | Slot::Corner | Slot::Quick | Slot::Clock)
     }
     fn own(self) -> bool {
-        matches!(self, Slot::Start | Slot::Search | Slot::Desktop)
+        matches!(self, Slot::Start | Slot::Search | Slot::Lower)
     }
 }
 
@@ -301,6 +310,8 @@ pub struct Dock {
     tag: Option<(String, String, RectF)>,
     /// Since when the weather's sign lives.
     lives: u64,
+    /// How far down it is.
+    low: f32,
 }
 
 /// What a place in the row was in the last picture.
@@ -360,7 +371,7 @@ fn slots(m: &DockModel) -> Vec<Slot> {
     if m.status.is_some() {
         s.extend([Slot::Quick, Slot::Clock]);
     }
-    s.push(Slot::Desktop);
+    s.push(Slot::Lower);
     s
 }
 
@@ -437,6 +448,21 @@ impl Dock {
         });
         let depth = s + 2.0 * PAD + ABOVE + 14.0 + extra + (s - 36.0).max(0.0) * MOST;
         if side { (depth, length) } else { (length, depth) }
+    }
+
+    /// The canvas it needs now: all of its edge while its tab stands in the
+    /// corner.
+    pub fn canvas_now(&self, cfg: &Config, m: &DockModel) -> (f32, f32) {
+        let (w, h) = Self::canvas(cfg, m);
+        if m.edge_long <= 0.0 || !(m.lowered || self.low > 0.0) {
+            return (w, h);
+        }
+        if cfg.dock.edge == DockEdge::Bottom { (m.edge_long, h) } else { (w, m.edge_long) }
+    }
+
+    /// How far down it is, 0 to 1.
+    pub fn low(&self) -> f32 {
+        self.low
     }
 
     /// The body's height at rest, in units.
@@ -575,7 +601,12 @@ impl Dock {
 
     pub fn frame(&mut self, m: &DockModel, cfg: &Config, t: &Theme, tr: Tr) -> DockFrame {
         self.now = m.now;
-        let canvas = Self::canvas(cfg, m);
+        let canvas = self.canvas_now(cfg, m);
+        let on = f32::from(m.lowered);
+        let low = self.ease.to(key("dock-low"), on).clamp(0.0, 1.0);
+        // The last of the way can't be seen, but would keep its window large.
+        self.low = if (low - on).abs() < 0.002 { on } else { low };
+        let low = self.low;
         let edge = cfg.dock.edge;
         let (w, h) = if edge == DockEdge::Bottom { canvas } else { (canvas.1, canvas.0) };
         // Lay out the row once. Only the rectangles change axes, never the glyphs.
@@ -659,10 +690,14 @@ impl Dock {
         let high = size + 2.0 * PAD;
         // Before there is any button it is a round drop.
         let body_w = (row + 2.0 * PAD).max(high);
-        let body = RectF::new((w - body_w) / 2.0, h - 6.0 - high, body_w, high);
+        // Put down, it is just out of sight.
+        let body = RectF::new((w - body_w) / 2.0, h - 6.0 - high + low * (high + 8.0), body_w, high);
         // Of liquid glass it is one round drop, and so are its buttons.
         let radius = if liquid { (t.radius * 0.65).min(body.h / 2.0) } else { (t.radius * 0.55).clamp(10.0, body.h * 0.38) };
         let radius = lerp(high / 2.0, radius, ((body_w - high) / (2.0 * high)).clamp(0.0, 1.0));
+        if low >= 1.0 {
+            return self.tab(m, t, tr, canvas, RectF::new(w - TAB.0 - TAB_IN, h - 6.0 - TAB.1, TAB.0, TAB.1), &orient, edge);
+        }
         let mut beads = Vec::new();
 
         // What lies on the glass is drawn after all of the glass: a grown
@@ -749,7 +784,14 @@ impl Dock {
                     top.icon_turned(Icon::Apps, b, own, t.on_container, 0.25 * open);
                 }
                 Slot::Search => top.icon(Icon::Search, b, own, t.on_container),
-                Slot::Desktop => top.icon(Icon::Desktop, b, own, t.on_container),
+                Slot::Lower => {
+                    let away = match edge {
+                        DockEdge::Bottom => Icon::Down,
+                        DockEdge::Left => Icon::Left,
+                        DockEdge::Right => Icon::Right,
+                    };
+                    top.icon(away, b, own, t.on_container);
+                }
                 Slot::Corner => named_icon = self.icons(&mut top, b, m, t, size / 36.0, edge),
                 Slot::Weather | Slot::Quick | Slot::Clock => {
                     if slot == Slot::Weather && hot && heat < 0.05 {
@@ -833,6 +875,32 @@ impl Dock {
         }
     }
 
+    /// All that is left of it once it is put down: a tab at its edge, which
+    /// brings it up again.
+    #[allow(clippy::too_many_arguments)]
+    fn tab(&mut self, m: &DockModel, t: &Theme, tr: Tr, canvas: (f32, f32), at: RectF, orient: &dyn Fn(RectF) -> RectF, edge: DockEdge) -> DockFrame {
+        self.cards.hide();
+        let b = orient(at);
+        let (mut s, radius) = (Scene::default(), TAB.1 * 0.45);
+        s.body(b, radius, &dock_panel(t), 10.0);
+        let pane = s.cmds.len();
+        let hot = self.pointer.is_some_and(|(x, y)| b.contains(x, y));
+        let heat = self.ease.glow(key("dock-tab-heat"), hot).clamp(0.0, 1.0);
+        s.fill(b.inset(3.0), (radius - 3.0).max(0.0), t.ink.fade(0.12 * heat));
+        let back = match edge {
+            DockEdge::Bottom => Icon::Up,
+            DockEdge::Left => Icon::Right,
+            DockEdge::Right => Icon::Left,
+        };
+        // An app that calls is seen here too.
+        let calls = self.ease.glow(key("dock-tab-calls"), !m.calls.is_empty()).clamp(0.0, 1.0);
+        s.icon(back, b, 14.0 + heat, t.ink.mix(stands_out(CALL, t.tint.alpha(1.0), 2.4), calls));
+        self.hits.clear();
+        self.hits.push((b, Slot::Lower));
+        self.name(&mut s, (hot && !self.quiet).then_some((b, Slot::Lower)), m, canvas, edge, t, tr);
+        DockFrame { scene: s, canvas, body: b, radius, beads: Vec::new(), pane, cards: Vec::new(), cards_seen: 0.0, cards_room: None, cards_glass: None }
+    }
+
     /// The mark under the app in front. On its way to another it stretches as
     /// a drop does: the end that leads goes first, the other one follows.
     /// `at` are the middles of the one before and of this one, `y` its place
@@ -864,7 +932,7 @@ impl Dock {
             let name = match slot {
                 Slot::Start => tr.get("dock.start").to_string(),
                 Slot::Search => tr.get("dock.search").to_string(),
-                Slot::Desktop => tr.get("dock.desktop").to_string(),
+                Slot::Lower => tr.get(if m.lowered { "dock.raise" } else { "dock.lower" }).to_string(),
                 Slot::Weather => m.status.as_ref().and_then(|s| s.weather.as_ref()).map(|w| w.2.clone()).unwrap_or_default(),
                 Slot::Quick => tr.get("dock.quick").to_string(),
                 Slot::Clock => tr.get("dock.notices").to_string(),
@@ -1171,7 +1239,7 @@ impl Dock {
         let of = match slot {
             Slot::Start => MenuOf::Start,
             Slot::Search => MenuOf::Search,
-            Slot::Desktop => MenuOf::Desktop,
+            Slot::Lower => MenuOf::Desktop,
             Slot::Weather => MenuOf::Weather,
             Slot::Quick => MenuOf::Quick,
             Slot::Clock => MenuOf::Clock,
@@ -1223,7 +1291,7 @@ impl Dock {
         Some(match slot {
             Slot::Start => DockEffect::Start,
             Slot::Search => DockEffect::Search,
-            Slot::Desktop => DockEffect::Desktop,
+            Slot::Lower => DockEffect::Lower,
             Slot::Weather => DockEffect::Weather,
             Slot::Quick => DockEffect::Quick,
             Slot::Clock => DockEffect::Notices,
@@ -1449,7 +1517,7 @@ mod tests {
         let (mut d, m) = (Dock::default(), model());
         let f = draw(&mut d, &m);
         assert!(f.body.x >= 0.0 && f.body.right() <= f.canvas.0 && f.body.bottom() <= f.canvas.1);
-        assert_eq!(d.hits.len(), 3 + 2 + 1, "start, search, three apps, desktop");
+        assert_eq!(d.hits.len(), 3 + 2 + 1, "start, search, three apps, down");
         for (r, _) in &d.hits {
             assert!(r.x >= f.body.x - 0.5 && r.right() <= f.body.right() + 0.5, "{r:?} in {:?}", f.body);
         }
@@ -1469,11 +1537,43 @@ mod tests {
         assert_eq!(click_at(&mut d, Slot::App(0)), Some(DockEffect::Click(Click::Minimize(1))));
         assert_eq!(click_at(&mut d, Slot::App(1)), Some(DockEffect::Click(Click::Launch("n.lnk".into()))));
         assert!(d.restless(m.now + 100), "a started app hops");
-        assert_eq!(click_at(&mut d, Slot::Desktop), Some(DockEffect::Desktop));
+        assert_eq!(click_at(&mut d, Slot::Lower), Some(DockEffect::Lower));
         // Pressed on one and let go on another: nothing.
         let (a, b) = (middle(&d, Slot::Start), middle(&d, Slot::Search));
         d.press(a.0, a.1);
         assert_eq!(d.release(b.0, b.1, &m), None);
+    }
+
+    #[test]
+    fn put_down_only_a_tab_stays_that_brings_it_back() {
+        for edge in [DockEdge::Bottom, DockEdge::Left, DockEdge::Right] {
+            let mut cfg = Config::default();
+            cfg.dock.edge = edge;
+            let t = resolve(&cfg.appearance, &Found::default());
+            let tr = Tr::new(Lang::Tr, "");
+            let mut m = DockModel { edge_long: 1600.0, ..model() };
+            let mut d = Dock::default();
+            d.frame(&m, &cfg, &t, tr);
+            m.lowered = true;
+            let run = |d: &mut Dock, m: &DockModel| {
+                for _ in 0..90 {
+                    d.step(1.0 / 60.0, &cfg, true);
+                    d.frame(m, &cfg, &t, tr);
+                }
+                d.frame(m, &cfg, &t, tr)
+            };
+            let f = run(&mut d, &m);
+            assert_eq!(d.low(), 1.0);
+            assert_eq!(d.hits.len(), 1);
+            assert!(f.body.w.max(f.body.h) == TAB.0 && f.body.x >= 0.0 && f.body.right() <= f.canvas.0 && f.body.bottom() <= f.canvas.1);
+            let (x, y) = (f.body.cx(), f.body.cy());
+            d.pointer_moved(x, y);
+            d.press(x, y);
+            assert_eq!(d.release(x, y, &m), Some(DockEffect::Lower));
+            m.lowered = false;
+            let f = run(&mut d, &m);
+            assert_eq!((d.low(), f.canvas), (0.0, Dock::canvas(&cfg, &m)));
+        }
     }
 
     fn status() -> Status {

@@ -21,7 +21,7 @@ use hdx_platform_windows::desktop::{self, Display};
 use hdx_platform_windows::graphics::{Another, Canvas, Glass, Graphics, How};
 use hdx_platform_windows::liquid::{self, Liquid};
 use hdx_platform_windows::log::Work;
-use hdx_platform_windows::taskbar::{self, Away, Held, Standing};
+use hdx_platform_windows::taskbar::{self, Away, Standing};
 use hdx_platform_windows::window::{self, Event, IslandWindows};
 use hdx_platform_windows::{Handle, Post, Result, finder, icons, log};
 use hdx_renderer::path::Shape;
@@ -97,8 +97,6 @@ pub struct DockPart {
     at: RectI,
     /// Units to pixels.
     scale: f32,
-    /// The strip Windows keeps free for it.
-    held: Option<Held>,
     /// When to look at the windows, and at the pins.
     look_at: (u64, u64),
     looking: bool,
@@ -111,7 +109,6 @@ pub struct DockPart {
     stays: bool,
     reveal: f32,
     alpha: u8,
-    check_strip: bool,
     /// The screen it is on; when its foot is looked at next, and how many looks
     /// have found room there that nobody stands in.
     screen: RectI,
@@ -129,6 +126,8 @@ pub struct DockPart {
     leaving: Vec<(u64, u64)>,
     /// Out of its edge until then: a window has called.
     called_until: u64,
+    /// Put down with its last button, until its tab is clicked.
+    lowered: bool,
     /// Its body on the screen, as it is at rest.
     pub body: RectI,
     away: Option<Away>,
@@ -149,6 +148,11 @@ pub enum Bar {
     AskedBack,
     GivenUp,
 }
+
+/// Below the body on its canvas, in units.
+const FOOT_ROOM: f32 = 6.0;
+/// So often Windows is asked to give the foot of the screen free.
+const FOOT_TRIES: u32 = 3;
 
 /// Tries at putting the taskbar away, and the pause between them.
 const TRIES: u32 = 10;
@@ -172,7 +176,6 @@ impl DockPart {
             moving: false,
             at: RectI::default(),
             scale: 1.0,
-            held: None,
             look_at: (0, 0),
             looking: false,
             pace: LOOK_MS.0,
@@ -182,7 +185,6 @@ impl DockPart {
             stays: false,
             reveal: 1.0,
             alpha: 255,
-            check_strip: false,
             screen: RectI::default(),
             foot: (None, 0),
             thumbs: HashMap::new(),
@@ -192,6 +194,7 @@ impl DockPart {
             icons: Icons::default(),
             leaving: Vec::new(),
             called_until: 0,
+            lowered: false,
             body: RectI::default(),
             away: None,
             want_away: false,
@@ -352,25 +355,24 @@ impl DockPart {
         }
     }
 
-    /// Whether Windows keeps no more of the screen's foot free than the dock
-    /// stands on: else maximised windows end above an empty strip. Asked anew a
-    /// few times; what is left then belongs to another program's bar.
+    /// Whether Windows keeps nothing of the screen's foot free any more, now
+    /// that its taskbar is away: else maximised windows end above an empty
+    /// strip. It counts anew when a bar comes and goes; what is left after a few
+    /// of those belongs to another program's bar.
     fn look_at_foot(&mut self) {
-        if !self.away.as_ref().is_some_and(Away::is_gone) || self.check_strip || self.foot.0.is_some_and(|t| Instant::now() < t) {
+        if !self.away.as_ref().is_some_and(Away::is_gone) || self.foot.0.is_some_and(|t| Instant::now() < t) {
             return;
         }
-        let Some(held) = &mut self.held else { return };
         self.foot.0 = Some(Instant::now() + FOOT);
         let Some(kept) = taskbar::kept_below(self.screen) else { return };
-        // A dock at a side takes nothing of the foot.
-        let ours = if held.asked.width() == self.screen.width() { held.asked.height() } else { 0 };
-        if kept - ours <= 1 {
+        if kept <= 1 {
             self.foot.1 = 0;
-        } else if self.foot.1 < 3 {
-            log::write(&format!("dock: {kept} pixels kept free at the foot, {ours} of them its own; asking again"));
+        } else if self.foot.1 < FOOT_TRIES {
+            log::write(&format!("dock: {kept} pixels kept free at the foot; asking again"));
             self.foot.1 += 1;
-            held.got = RectI::default();
-            self.check_position();
+            taskbar::count_anew(self.windows.seen, self.screen);
+            self.drawn = None;
+            self.moving = true;
         }
     }
 
@@ -383,7 +385,6 @@ impl DockPart {
         if let Some(h) = &self.icons.host {
             h.stay_first();
         }
-        self.held = None;
         self.foot = (None, 0);
         self.drawn = None;
     }
@@ -480,7 +481,6 @@ impl DockPart {
     }
 
     pub fn check_position(&mut self) {
-        self.check_strip = true;
         self.drawn = None;
     }
 
@@ -570,9 +570,14 @@ impl DockPart {
             DockEffect::Weather => Some(Asked::Weather),
             DockEffect::Quick => Some(Asked::Panel(PanelKind::Quick)),
             DockEffect::Notices => Some(Asked::Panel(PanelKind::Notices)),
-            DockEffect::Desktop => {
-                taskbar::desktop();
-                self.look_at.0 = now + AFTER_CLICK_MS;
+            DockEffect::Lower => {
+                self.lowered = !self.lowered;
+                // It isn't under the pointer any more.
+                self.dock.pointer_left();
+                self.over = false;
+                self.called_until = 0;
+                self.thumbs.clear();
+                self.drawn = None;
                 None
             }
             DockEffect::Search => Some(Asked::Search),
@@ -742,25 +747,9 @@ impl DockPart {
         let screen = display.rect;
         self.screen = screen;
         let edge = cfg.dock.edge;
-        // The strip at the foot of the screen: kept while the dock is on,
-        // a fullscreen window or not, so that windows don't jump.
         let (w, h) = Dock::canvas(cfg, &self.model);
         let k = display.scale.min(screen.width() as f32 / w).min(screen.height() as f32 / h);
-        let thickness = if cfg.dock.auto_hide { 3 } else { ((cfg.dock.gap + Dock::body_height(cfg) + 6.0) * k).ceil() as i32 };
-        let want = on.then_some(match edge {
-            DockEdge::Bottom => RectI { top: screen.bottom - thickness, ..screen },
-            DockEdge::Left => RectI { right: screen.left + thickness, ..screen },
-            DockEdge::Right => RectI { left: screen.right - thickness, ..screen },
-        });
-        if self.held.is_some_and(|held| Some(held.asked) != want) {
-            self.held = taskbar::hold(self.windows.seen, self.held, None, edge);
-        }
-        if std::mem::take(&mut self.check_strip)
-            && let Some(held) = self.held.as_mut()
-        {
-            held.asked = RectI::default();
-        }
-        self.held = taskbar::hold(self.windows.seen, self.held, want, edge);
+        self.model.edge_long = if edge == DockEdge::Bottom { screen.width() } else { screen.height() } as f32 / k;
         if !on || hide {
             self.thumbs.clear();
             self.over = false;
@@ -787,16 +776,23 @@ impl DockPart {
             self.dock.enter(now);
         }
         self.moving = self.dock.step(dt, cfg, cfg.motion.enabled);
+        // Put down, it still comes when a window calls or something of it opens.
+        let called = now < self.called_until;
+        self.model.lowered = self.lowered && !self.stays && !called;
 
         self.dock.cards_look = Some(themes[usize::from(self.cards.2.bright)]);
         let f = self.dock.frame(&self.model, cfg, theme, tr);
+        let resting = (h, w);
+        let (w, h) = f.canvas;
         let size = ((w * k).ceil() as i32, (h * k).ceil() as i32);
         // The body's foot `gap` above the strip's foot (Windows' taskbar's
         // top, while that shows).
         let px = |v: f32| (v * k).round() as i32;
-        let strip = self.held.map_or(screen, |x| x.got);
-        let called = now < self.called_until;
-        let target = f32::from(!cfg.dock.auto_hide || self.over || self.stays || called);
+        // Nothing is kept free for it: windows go down to the screen's foot, and
+        // it lies on them. Only other bars there are stood on.
+        let others = if self.want_away && self.foot.1 < FOOT_TRIES { 0 } else { taskbar::kept_below(screen).unwrap_or(0) };
+        let strip = RectI { bottom: screen.bottom - others, ..screen };
+        let target = f32::from(!cfg.dock.auto_hide || self.lowered || self.over || self.stays || called);
         let step = if cfg.motion.enabled { (dt * 18.0).min(1.0) } else { 1.0 };
         self.reveal += (target - self.reveal) * step;
         if (self.reveal - target).abs() < 0.01 {
@@ -804,16 +800,18 @@ impl DockPart {
         } else {
             self.moving = true;
         }
-        let gap = px(cfg.dock.gap);
+        // Its tab stands on the edge itself.
+        let low = self.dock.low();
+        let gap = px(cfg.dock.gap * (1.0 - low));
         let alpha = (255.0 * self.reveal).round() as u8;
         if !self.shown || self.reveal != target || self.alpha != alpha {
             self.windows.opacity(alpha);
             self.alpha = alpha;
         }
         let (left, top) = match edge {
-            DockEdge::Bottom => (strip.left + (strip.width() - size.0) / 2, strip.bottom - gap - px(f.body.bottom())),
-            DockEdge::Left => (strip.left + gap - px(f.body.x), strip.top + (strip.height() - size.1) / 2),
-            DockEdge::Right => (strip.right - gap - px(f.body.right()), strip.top + (strip.height() - size.1) / 2),
+            DockEdge::Bottom => (strip.left + (strip.width() - size.0) / 2, strip.bottom - gap - px(resting.0 - FOOT_ROOM)),
+            DockEdge::Left => (strip.left + gap - px(FOOT_ROOM), strip.top + (strip.height() - size.1) / 2),
+            DockEdge::Right => (strip.right - gap - px(resting.1 - FOOT_ROOM), strip.top + (strip.height() - size.1) / 2),
         };
         // One that hides slides into its edge.
         let away = ((1.0 - self.reveal) * (gap as f32 + Dock::body_height(cfg) * k)).round() as i32;
@@ -863,12 +861,15 @@ impl DockPart {
         // the room the grown buttons take too.
         let b = f.body;
         let mut felt = on_screen(b);
-        self.body = felt;
+        // Down, its tab isn't where a menu or Start belongs.
+        if low == 0.0 {
+            self.body = felt;
+        }
         // Programs that ask where their icon is open their windows there.
         if let (Some(h), Some(r)) = (&self.icons.host, self.dock.corner_rect()) {
             h.stand(on_screen(r));
         }
-        let reach = if self.over { px(cfg.dock.size * 0.65) } else { 0 };
+        let reach = if self.over && low < 1.0 { px(cfg.dock.size * 0.65) } else { 0 };
         let bridge = if cfg.dock.auto_hide { gap.max(0) } else { 0 };
         match edge {
             DockEdge::Bottom => {
@@ -889,7 +890,7 @@ impl DockPart {
             let r = on_screen(r);
             felt = RectI { left: felt.left.min(r.left), top: felt.top.min(r.top), right: felt.right.max(r.right), bottom: felt.bottom.max(r.bottom) };
         }
-        if cfg.dock.auto_hide && !self.over && !self.stays && !called {
+        if cfg.dock.auto_hide && !self.lowered && !self.over && !self.stays && !called {
             // Hidden, it is felt at the very edge.
             match edge {
                 DockEdge::Bottom => (felt.top, felt.bottom) = (strip.bottom - 3, strip.bottom),
@@ -903,7 +904,7 @@ impl DockPart {
             self.shown = true;
         }
         self.show_windows(&f.cards, f.cards_seen);
-        let hides = (called && cfg.dock.auto_hide).then(|| self.called_until - now);
+        let hides = (called && (cfg.dock.auto_hide || self.lowered)).then(|| self.called_until - now);
         let hover_wait = self.dock.due(now).into_iter().chain(hides).min().map(|ms| Duration::from_millis(ms.max(1)));
         self.moving |= cfg.motion.enabled && self.dock.restless(now);
         // Liquid glass looks behind itself now and then, moving or not.
@@ -940,11 +941,10 @@ impl DockPart {
         self.windows.raise();
     }
 
-    /// Gives everything back: the strip and Windows' taskbar.
+    /// Gives Windows' taskbar back.
     pub fn end(&mut self) {
         self.thumbs.clear();
         self.icons.host = None;
-        self.held = taskbar::hold(self.windows.seen, self.held, None, DockEdge::Bottom);
         self.away = None;
         self.want_away = false;
         self.windows.show(false);

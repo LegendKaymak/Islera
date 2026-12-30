@@ -481,7 +481,7 @@
   "dock.enabled": "Dock’u göster (beta)",
   "dock.enabled.d": "Sabitlenen ve çalışan uygulamalar adanın temasıyla altta durur. Windows görev çubuğunun yerine geçer; yaklaşık 20–40 MB ek bellek kullanır. Henüz beta, bazı sorunlar çıkarabilir.",
   "dock.hide-taskbar": "Windows görev çubuğunu gizle",
-  "dock.hide-taskbar.d": "Kapatırsan Windows’un çubuğu da kalır. Gizliyken Windows’un panelleri Win+A ile, Windows 11’de bildirimler Win+N ile açılır.",
+  "dock.hide-taskbar.d": "Kapatırsan Windows’un çubuğu da kalır.",
   "dock.size": "Simge boyutu",
   "dock.gap": "Kenardan boşluk",
   "dock.magnify": "Üzerine gelince büyüt",
@@ -490,6 +490,8 @@
   "dock.start": "Başlat",
   "dock.search": "Ara",
   "dock.desktop": "Masaüstünü göster",
+  "dock.lower": "Dock’u aşağı indir",
+  "dock.raise": "Dock’u geri getir",
   "wx.here": "Konumun",
   "wx.use-here": "Konumumu bul",
   "wx.change": "Şehir seç",
@@ -506,7 +508,7 @@
   "dock.status": "Saat, hava ve hızlı ayarlar",
   "dock.status.d": "Dock’un sonunda görünür. Tıklayınca hızlı ayarlar ve bildirimler açılır.",
   "dock.own-start": "Islera Başlat menüsü",
-  "dock.own-start.d": "Başlat düğmesi Dock’un temasındaki menüyü açar. Windows’unki Windows tuşunda kalır.",
+  "dock.own-start.d": "Başlat düğmesi ve Windows tuşu Dock’un temasındaki menüyü açar, Win+S de Islera’nın aramasını. Kapatırsan Windows’unkiler açılır.",
   "start.hint": "Uygulama, dosya ya da ayar ara",
   "start.pinned": "Sabitlenenler",
   "start.all": "Tüm uygulamalar",
@@ -610,5 +612,5 @@
   "pn.minutes": "{n} dk",
   "pn.earlier": "daha önce",
   "dock.own-panels": "Islera hızlı ayarlar ve bildirimler",
-  "dock.own-panels.d": "Dock’taki simgelere ve saate basınca Islera’nın panelleri açılır. Win+A (Windows 11’de Win+N de) Windows’unkileri açmaya devam eder."
+  "dock.own-panels.d": "Dock’taki simgeler ve saat, Win+A ve Win+N ile birlikte Islera’nın panellerini açar. Kapatırsan Windows’unkiler açılır."
 }

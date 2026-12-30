@@ -132,8 +132,16 @@ The checksum comes from the same place as the file: it finds a broken download, 
 
 The dock (`crates/core/src/dock.rs` for the rules, `crates/island/src/dock.rs`
 for the pictures, `crates/platform-windows/src/taskbar.rs` for Windows,
-`crates/app/src/dock.rs` putting them together) registers itself as an app bar, so Windows keeps its strip out
-of the work area; with the taskbar showing, Windows places the strip above it.
+`crates/app/src/dock.rs` putting them together) keeps no part of the screen for itself: windows go down
+to the screen's foot, and the dock lies on them in the shape it always has. With
+the taskbar showing, it stands above that. Once the taskbar is away, a bar one
+pixel high comes and goes if Windows still keeps the taskbar's strip free.
+
+`crates/platform-windows/src/winkey.rs` gives the dock the keys that would open
+Windows' own Start, search and panels. It is a low-level keyboard hook on a
+thread of its own; it keeps nothing of what is typed, and is taken out while a
+game or anything else has the whole screen. A program that runs as administrator
+hides its keys from it: with one in front the keys do what Windows does.
 
 The dock takes the taskbar's place while it is on, unless its switch says to
 keep both. Hiding it goes in this order:

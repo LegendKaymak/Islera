@@ -389,7 +389,8 @@ impl Demo {
                 m.front = m.front.filter(|f| *f != id);
                 m.apps.retain(|a| a.pinned || !a.windows.is_empty());
             }
-            DockEffect::Start | DockEffect::Desktop => self.wish = 2,
+            DockEffect::Start => self.wish = 2,
+            DockEffect::Lower => m.lowered = !m.lowered,
             DockEffect::Search => {
                 if !self.hidden() {
                     self.island.show_tab(Tab::Search, &self.cfg);

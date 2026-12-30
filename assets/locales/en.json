@@ -481,7 +481,7 @@
   "dock.enabled": "Show dock (beta)",
   "dock.enabled.d": "Pinned and running apps at the bottom, in the island's theme. Takes the place of the Windows taskbar and uses about 20–40 MB more memory. Still in beta: it may cause some trouble.",
   "dock.hide-taskbar": "Hide the Windows taskbar",
-  "dock.hide-taskbar.d": "Turn this off to keep Windows' bar as well. While hidden, Win+A opens Windows’ panels, and Win+N its notifications on Windows 11.",
+  "dock.hide-taskbar.d": "Turn this off to keep Windows' bar as well.",
   "dock.size": "Icon size",
   "dock.gap": "Edge spacing",
   "dock.magnify": "Grow under the pointer",
@@ -490,6 +490,8 @@
   "dock.start": "Start",
   "dock.search": "Search",
   "dock.desktop": "Show desktop",
+  "dock.lower": "Put the Dock away",
+  "dock.raise": "Bring the Dock back",
   "wx.here": "Your place",
   "wx.use-here": "Use my location",
   "wx.change": "Choose a city",
@@ -506,7 +508,7 @@
   "dock.status": "Clock, weather and quick settings",
   "dock.status.d": "At the end of the dock. A click opens the quick settings and the notifications.",
   "dock.own-start": "Islera's Start menu",
-  "dock.own-start.d": "The Start button opens a menu in the dock's theme. Windows' own stays on the Windows key.",
+  "dock.own-start.d": "The Start button and the Windows key open a menu in the dock's theme, and Win+S Islera's search. Turned off, Windows' own open.",
   "start.hint": "Find apps, files and settings",
   "start.pinned": "Pinned",
   "start.all": "All apps",
@@ -610,5 +612,5 @@
   "pn.minutes": "{n} min",
   "pn.earlier": "earlier",
   "dock.own-panels": "Islera’s quick settings and notifications",
-  "dock.own-panels.d": "The signs and the clock on the dock open Islera’s own panels. Win+A (and Win+N on Windows 11) still open Windows’ own."
+  "dock.own-panels.d": "The signs and the clock on the dock, Win+A and Win+N open Islera’s own panels. Turned off, Windows’ own open."
 }

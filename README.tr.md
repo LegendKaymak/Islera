@@ -5,7 +5,7 @@ Geliştirici: Legend Kaymak. [English](README.md)
 
 ![Açık ada, medya](docs/pictures/open-media.png)
 
-> **[En yeni sürümü indirin](https://github.com/LegendKaymak/Islera/releases/latest)**: `Islera-2.12.0-portable.zip` dosyasını alın, açın ve `islera.exe`yi başlatın. Windows 11 ve 10 ile aynı masaüstüne sahip Windows Server 2025 ve 2022’de denendi. [Test notları](TESTING.md)
+> **[En yeni sürümü indirin](https://github.com/LegendKaymak/Islera/releases/latest)**: `Islera-2.13.1-portable.zip` dosyasını alın, açın ve `islera.exe`yi başlatın. Windows 11 ve 10 ile aynı masaüstüne sahip Windows Server 2025 ve 2022’de denendi. [Test notları](TESTING.md)
 
 Windows 10’da Liquid Glass için Windows saydamlık efektlerini ve Islera bulanıklığını açın, Dengeli veya Akıcı profili kullanın. Ekran yakalama dışlaması doğrulanamazsa cam opak görünür. Diğer bulanık temalar Windows 10’da doğrudan opak çizilir. Cam etkinken Ada ve Dock ekran paylaşımında görünmeyebilir.
 
@@ -32,7 +32,7 @@ Windows 10’da Liquid Glass için Windows saydamlık efektlerini ve Islera bula
 - Duvar kâğıtları sekmesi: sakin, doğa, uzay, şehir, sade, anime, Bing'in günün resmi ve fotoğraflar, ekranınıza göre kesilir; kendi duvar kâğıdınız saklanır ve tek tık uzaktadır; isterseniz her gün yenisi
 - Hesap yok, telemetri yok. Kendisi yalnızca bu logoları (Google'ın simge servisinden, bir kez, kapatılabilir) ve duvar kâğıtlarını (Wallhaven, Picsum ve Bing'den, yalnızca sekmeyi kullanırken ya da "Her gün" açıkken), hava durumunu (Open-Meteo, yalnızca yazdığınız şehir ya da izin verdiğiniz yaklaşık konum), sözleri (LRCLIB, yalnızca açtığınızda) ve kendi yeni sürümlerini (GitHub, kapatılabilir) indirir; yapay zekâ ve web araması tarayıcınızda açılır
 
-- Alt, sol veya sağ kenarda adanın temasında Dock (isteğe bağlı): Windows'ta sabitlediğiniz ve açık uygulamalarınız, Başlat, Ara ve Masaüstünü göster; ucunda hava, hızlı ayarlar (Win+A) ve saat (Win+N); imlecin altında büyüyen, sürükleyip yerini değiştirebildiğiniz simgeler; sizi çağıran uygulama zıplar
+- Alt, sol veya sağ kenarda adanın temasında Dock (isteğe bağlı): Windows'ta sabitlediğiniz ve açık uygulamalarınız, Başlat ve Ara; ucunda hava, hızlı ayarlar (Win+A) ve saat (Win+N); imlecin altında büyüyen, sürükleyip yerini değiştirebildiğiniz simgeler; büyütülen pencerelerin üstünde durur, son düğmesiyle aşağı iner; sizi çağıran uygulama zıplar
 - İndirme ilerlemesi ve okunmamış işareti uygulamanın simgesinde görünür, iş bitince onay işareti çizilir
 - Windows görev çubuğu gizliyken öteki uygulamaların saat yanındaki simgeleri (Discord, Steam…) Dock’ta durur
 - Uygulamanın bütün pencereleri Dock düğmesinin üstünde canlı resimli kartlar olarak; tıklayınca öne gelir, X ile kapanır

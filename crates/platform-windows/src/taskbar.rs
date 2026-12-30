@@ -531,7 +531,7 @@ impl Drop for Thumbnail {
 fn keys(down: &[VIRTUAL_KEY]) {
     let key = |k: VIRTUAL_KEY, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: k, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } },
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: k, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, dwExtraInfo: crate::winkey::OURS, ..Default::default() } },
     };
     let all: Vec<INPUT> = down.iter().map(|k| key(*k, false)).chain(down.iter().rev().map(|k| key(*k, true))).collect();
     // SAFETY: the inputs are as many and as large as said.
@@ -647,6 +647,13 @@ pub fn hold(h: Handle, held: Option<Held>, want: Option<RectI>, edge: DockEdge) 
             Some(Held { asked: strip, got })
         }
     }
+}
+
+/// Has Windows count anew what bars take of `screen`: one comes at its foot, a
+/// pixel high, and goes again.
+pub fn count_anew(h: Handle, screen: RectI) {
+    let held = hold(h, None, Some(RectI { top: screen.bottom - 1, ..screen }), DockEdge::Bottom);
+    hold(h, held, None, DockEdge::Bottom);
 }
 
 /// How much of a screen's foot Windows keeps free for bars.

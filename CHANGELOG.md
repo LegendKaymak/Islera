@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.13.1 · 2026-12-30
+
+### Türkçe
+
+- Büyütülen pencere artık ekranın en altına kadar uzanıyor, altında duvar kâğıdı görünmüyor. Dock şeklini hiç değiştirmeden pencerenin üstünde duruyor.
+- Dock'un son düğmesi artık Dock'u aşağı indiriyor. Köşede yalnızca küçük bir sekme kalıyor; ona basınca Dock geri geliyor. Başlat açılınca ya da bir pencere sizi çağırınca kısa süreliğine kendi çıkıyor.
+- "Masaüstünü göster" bu düğmenin ve Dock'un sağ tık menüsünde.
+- Windows tuşu ve Ctrl+Esc artık Islera'nın Başlat menüsünü açıyor; Win+A ve Win+N Islera'nın panellerini, Win+S aramasını. Öteki kısayollar (Win+E, Win+D, Win+Shift+S) Windows'ta kalıyor. Oyun ya da başka bir şey tam ekranken ve bu menüler ayarlardan kapatıldığında tuşlar Windows'un.
+
+### English
+
+- A maximised window now goes down to the screen's foot, with no wallpaper left under it. The Dock lies on the window in the shape it always has.
+- The Dock's last button now puts it down. Only a small tab stays in the corner, which brings it back. It comes out by itself while Start is open or when a window calls.
+- "Show desktop" is in the right-click menu of that button and of the Dock.
+- The Windows key and Ctrl+Esc now open Islera's Start menu, Win+A and Win+N its panels, Win+S its search. All other shortcuts (Win+E, Win+D, Win+Shift+S) stay with Windows. While a game or anything else has the whole screen, and when these menus are switched off, the keys are Windows' own.
+
 ## 2.12.0 · 2026-12-28
 
 ### Türkçe

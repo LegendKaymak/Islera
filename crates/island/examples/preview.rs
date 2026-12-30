@@ -469,6 +469,8 @@ fn main() {
         ("dock-m3", ThemeId::Expressive, Some(4)),
         ("dock-m3-light", ThemeId::ExpressiveLight, None),
         ("dock-light", ThemeId::Light, Some(2)),
+        ("tab-m3", ThemeId::Expressive, None),
+        ("tab-liquid", ThemeId::LiquidGlass, None),
     ];
     let all = ThemeId::ALL.map(|id| (format!("compact-{}", &id.key()[6..]), id, None));
     let sides = [("side-left", ThemeId::Expressive, Some(1)), ("side-right", ThemeId::Light, Some(1))];
@@ -485,6 +487,7 @@ fn main() {
         c.dock.previews = false;
         let mut d = hdx_island::Dock::default();
         let tr = Tr::new(Lang::Tr, "");
+        let dm = hdx_island::DockModel { edge_long: 1400.0, lowered: name.starts_with("tab"), ..dm.clone() };
         let mut f = d.frame(&dm, &c, &t, tr);
         if let Some(i) = hover {
             let r = d.app_rect(i).expect("an app");

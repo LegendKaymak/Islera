@@ -37,7 +37,8 @@ use hdx_platform_windows::tray::Tray;
 use hdx_platform_windows::update::{self, Waiting};
 use hdx_platform_windows::wallpapers::{self, News as WallNews};
 use hdx_platform_windows::watch::{Wanted, Watch};
-use hdx_platform_windows::window::{self, Event, IslandWindows, Key, Pump, SettingsWindow, VolumeKey};
+use hdx_platform_windows::window::{self, DockKey, Event, IslandWindows, Key, Pump, SettingsWindow, VolumeKey};
+use hdx_platform_windows::winkey;
 use hdx_platform_windows::{
     Handle, News, Post, Result, clipboard, corner, dialogs, icons, jumps, log, logos, notices, online, osd, pictures, switches, system, system::Copies, taskbar, tools,
 };
@@ -191,6 +192,10 @@ struct App {
     /// The keyboard's volume keys are ours, so that only the island shows
     /// the volume; `None` when another program has them.
     volume_keys: Option<bool>,
+    /// The keys the dock has taken from Windows; `keys_taken` once another
+    /// program was found to have what they need.
+    dock_keys: Option<winkey::Watch>,
+    keys_taken: bool,
     /// Wallpapers that were sent for before a click.
     walls_ahead: HashSet<String>,
     /// Liquid glass over something dark, and over something bright: the dock
@@ -484,6 +489,8 @@ impl App {
             say_unseen: false,
             shell: corner::shell(),
             volume_keys: Some(false),
+            dock_keys: None,
+            keys_taken: false,
             walls_ahead: HashSet::new(),
             themes: [resolve(&cfg.appearance, &found); 2],
             bends: false,
@@ -1051,6 +1058,7 @@ impl App {
             },
             Event::Volume(k) => self.volume_key(k),
             Event::StripKey => self.strip_key(),
+            Event::Dock(k) => self.dock_key(k),
             Event::Show(true) => self.open_settings(),
             Event::Show(false) => {
                 if !self.island.is_open() {
@@ -1091,6 +1099,47 @@ impl App {
             if !done {
                 log::write("the volume keys are taken by another program");
             }
+        }
+    }
+
+    /// The Windows key, and those with it, are the dock's while it has what they
+    /// open. Never over a game or anything else that has the whole screen: what
+    /// guards a game looks at who listens to keys.
+    fn share_dock_keys(&mut self) {
+        let free = self.dock.is_some() && !self.keys_taken && !self.dock_full && !self.alone && !self.playing && !self.dark.0 && !self.dark.1;
+        let d = &self.cfg.dock;
+        let wanted = if free {
+            winkey::Wanted { start: d.own_start, search: d.own_start && self.cfg.island.enabled && self.cfg.island.tabs.contains(&Tab::Search), panels: d.own_panels && d.status }
+        } else {
+            winkey::Wanted::default()
+        };
+        if self.dock_keys.as_ref().map_or(winkey::Wanted::default(), |w| w.wanted) == wanted {
+            return;
+        }
+        self.dock_keys = None;
+        if !window::set_dock_keys(self.windows.felt, wanted.any()) {
+            log::write("the Windows key stays with Windows: another program has the keys for it");
+            self.keys_taken = true;
+            return;
+        }
+        if wanted.any() {
+            self.dock_keys = winkey::Watch::start(wanted);
+            self.keys_taken = self.dock_keys.is_none();
+        }
+    }
+
+    fn dock_key(&mut self, k: DockKey) {
+        if self.dock.is_none() {
+            return;
+        }
+        if let Some(m) = self.menu.as_mut().filter(|m| m.is_open()) {
+            m.close(false);
+        }
+        match k {
+            DockKey::Start => self.toggle_start(),
+            DockKey::Search => self.search_from_dock(),
+            DockKey::Quick => self.toggle_panel(PanelKind::Quick),
+            DockKey::Notices => self.toggle_panel(PanelKind::Notices),
         }
     }
 
@@ -2700,6 +2749,7 @@ impl App {
         }
         self.look_after_panels(now);
         self.share_volume_keys();
+        self.share_dock_keys();
         osd::look();
         self.want_logos();
         self.want_icons();
@@ -3252,6 +3302,7 @@ impl App {
         if self.lists_at.is_some() {
             self.save_lists();
         }
+        self.dock_keys = None;
         clipboard::watch(self.windows.felt, false);
         osd::watch(false);
         window::set_volume_keys(self.windows.felt, false);
