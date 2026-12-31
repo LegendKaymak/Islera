@@ -7,7 +7,7 @@ Geliştirici: Legend Kaymak. [English](README.md)
 
 > **[En yeni sürümü indirin](https://github.com/LegendKaymak/Islera/releases/latest)**: `Islera-2.14.0.zip` dosyasını alın, açın ve `islera.exe`yi başlatın. Windows 11 ve 10 ile aynı masaüstüne sahip Windows Server 2025 ve 2022’de denendi. [Test notları](TESTING.md)
 
-Windows 10’da Liquid Glass için Windows saydamlık efektlerini ve Islera bulanıklığını açın, Dengeli veya Akıcı profili kullanın. Ekran yakalama dışlaması doğrulanamazsa cam opak görünür. Diğer bulanık temalar Windows 10’da doğrudan opak çizilir. Cam etkinken Ada ve Dock ekran paylaşımında görünmeyebilir.
+Windows 10’da Liquid Glass için Islera’da Bulanıklık açık olsun, Dengeli veya Akıcı profili kullanın; Windows’un saydamlık ayarı fark etmez. Ekran yakalama dışlaması doğrulanamazsa cam opak görünür. Diğer bulanık temalar Windows 10’da doğrudan opak çizilir. Cam etkinken Ada ve Dock ekran paylaşımında görünmeyebilir.
 
 ## Neler yapar
 

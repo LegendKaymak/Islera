@@ -688,7 +688,13 @@ impl App {
     /// The theme anew, from settings and found colours.
     fn look(&mut self) {
         let enabled = self.transparency && self.cfg.performance.allows_blur();
-        let may = enabled && self.cfg.appearance.blur && self.cfg.appearance.theme == ThemeId::LiquidGlass && !self.clear && self.cfg.performance.allows_meter();
+        // It is drawn here from start to end and was asked for by name: whether
+        // Windows' own surfaces are transparent doesn't matter to it.
+        let may = self.cfg.performance.allows_blur()
+            && self.cfg.appearance.blur
+            && self.cfg.appearance.theme == ThemeId::LiquidGlass
+            && !self.clear
+            && self.cfg.performance.allows_meter();
         let works = may && self.exclude_windows(true);
         if !works && (may || self.bends) {
             self.exclude_windows(false);

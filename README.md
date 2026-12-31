@@ -7,7 +7,7 @@ By Legend Kaymak. [Türkçe](README.tr.md)
 
 > **[Download the newest version](https://github.com/LegendKaymak/Islera/releases/latest)**: take `Islera-2.14.0.zip`, unpack it and start `islera.exe`. Tried on Windows Server 2025 and 2022, which have the desktops of Windows 11 and 10. See [testing notes](TESTING.md).
 
-For Liquid Glass on Windows 10, enable transparency effects in Windows and background blur in Islera, and select Balanced or Smooth. If capture exclusion cannot be verified, the surface stays solid. Other blur themes use solid backgrounds on Windows 10. Active Liquid Glass surfaces may be absent from screen sharing.
+For Liquid Glass on Windows 10, turn on background blur in Islera and select Balanced or Smooth. If capture exclusion cannot be verified, the surface stays solid. Other blur themes use solid backgrounds on Windows 10. Active Liquid Glass surfaces may be absent from screen sharing.
 
 | | |
 |---|---|
