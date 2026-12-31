@@ -10,6 +10,14 @@
 - Tarayıcıdan uygulama olarak kurulan sayfaların Dock'ta kendi düğmesi var, tarayıcının pencerelerine karışmıyorlar.
 - Liquid Glass, Windows'un "Saydamlık efektleri" ayarı kapalıyken de çalışıyor (Windows 10 22H2 ve 11).
 - Windows'un kimliğinden tanımadığı uygulamalar sabitlenince programın kendisinden açılıyor ve simgesi oradan geliyor.
+- Discord, Slack gibi kendini güncelleyen uygulamalar sabitliyken güncellemeden sonra da açılıyor ve tek düğmede kalıyor.
+- Dock'tan, Başlat'tan ve aramadan açılan programlar kendi klasöründe başlıyor. Bazı oyunlar ve taşınabilir programlar dosyalarını bulamıyordu.
+- Yanıt vermeyen bir uygulamaya tıklamak Dock'u artık dondurmuyor.
+- Ayar dosyasındaki tek bir bozuk ya da yabancı değer bütün ayarları sıfırlamıyor.
+- Windows açılırken Explorer yoğunsa saat yanındaki simge yeniden deneniyor.
+- Win+S ikinci basışta aramayı kapatıyor. Ayarlar'da Ctrl+C ya da Sil gibi tuşlar seçimi kaydırmıyor.
+- Raf dosyası yarım kalmıyor, raftan çıkan dosyaların resimleri bellekte tutulmuyor.
+- Aramadaki hesapta -2^2 artık -4.
 
 ### English
 
@@ -19,6 +27,14 @@
 - Web pages installed as apps have a Dock button of their own instead of joining the browser's windows.
 - Liquid Glass also works while Windows' "Transparency effects" are off (Windows 10 22H2 and 11).
 - An app that Windows doesn't know by its id is pinned by its program, which opens it and gives it its icon.
+- Programs that bring themselves up to date, as Discord and Slack do, still open from their pin after an update and stay one button.
+- Programs opened from the Dock, Start or the search start in their own folder; some games and portable programs couldn't find their files.
+- A click on an app that has stopped answering no longer freezes the Dock.
+- One broken or unknown value in the settings' file no longer resets all of them.
+- The icon next to the clock is tried again when Explorer is busy, as right after signing in.
+- Win+S closes the search the second time. Keys such as Ctrl+C or Delete no longer move the choice in the settings.
+- The shelf's file is never half written, and pictures of files taken off it are let go of.
+- In the search, -2^2 is -4.
 
 ## 2.13.1 · 2026-12-30
 
