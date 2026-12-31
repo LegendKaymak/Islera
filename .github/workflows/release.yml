@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.97.0 --profile minimal && rustup default 1.97.0
@@ -31,5 +31,13 @@ jobs:
           $part = ((Get-Content CHANGELOG.md -Raw) -split '(?m)^## ')[1]
           Set-Content notes.md ($part -split "`n", 2)[1]
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          gh release create $env:GITHUB_REF_NAME "dist/Islera-$version.zip" target/release/islera.exe --title "Islera $version" --notes-file notes.md
+          $files = "dist/Islera-$version.zip", 'target/release/islera.exe'
+          # Made on the page of releases, it is there already and lacks its files.
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:GITHUB_REF_NAME @files --clobber
+            if ($LASTEXITCODE -eq 0) { gh release edit $env:GITHUB_REF_NAME --title "Islera $version" --notes-file notes.md --latest }
+          } else {
+            gh release create $env:GITHUB_REF_NAME @files --title "Islera $version" --notes-file notes.md
+          }
           if ($LASTEXITCODE -ne 0) { throw 'Not published.' }
