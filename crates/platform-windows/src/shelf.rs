@@ -187,6 +187,7 @@ pub(crate) fn picture_of(path: &str, px: i32) -> Result<Picture> {
 /// empty room around it.
 pub(crate) fn icon_of(path: &str) -> Result<Picture> {
     const APPS: &str = "shell:AppsFolder\\";
+    let path = &*crate::finder::as_it_is_now(path);
     if path.get(..APPS.len()).is_some_and(|s| s.eq_ignore_ascii_case(APPS))
         && let Some(p) = crate::package_icon::picture(&path[APPS.len()..])
     {

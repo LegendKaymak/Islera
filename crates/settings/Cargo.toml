@@ -17,6 +17,8 @@ hdx-island.workspace = true
 hdx-renderer.workspace = true
 
 [dev-dependencies]
+hdx-media.workspace = true
+hdx-system-monitor.workspace = true
 hdx-renderer = { workspace = true, features = ["preview"] }
 tiny-skia = "0.11"
 

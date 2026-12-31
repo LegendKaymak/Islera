@@ -677,7 +677,8 @@ impl Config {
     }
 
     pub fn from_json(text: &str) -> Result<Config, String> {
-        let mut c: Config = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+        let text = text.trim_start_matches('\u{feff}');
+        let mut c: Config = serde_json::from_str(text).or_else(|e| Self::what_fits(text).ok_or(e.to_string()))?;
         // Tabs that are new show up, each where it usually is.
         let new: Vec<Tab> = Tab::LATER.into_iter().filter(|(v, t)| c.version < *v && !c.island.tabs.contains(t)).map(|(_, t)| t).collect();
         {
@@ -693,6 +694,22 @@ impl Config {
         }
         c.sanitize();
         Ok(c)
+    }
+
+    /// One value that isn't known here, a newer version's theme say, must not
+    /// cost all the others.
+    fn what_fits(text: &str) -> Option<Config> {
+        use serde_json::Value;
+        let fits = |v: Value| serde_json::from_value::<Config>(v).is_ok();
+        let mut all: serde_json::Map<String, Value> = serde_json::from_str(text).ok()?;
+        all.retain(|section, v| match v {
+            Value::Object(keys) => {
+                keys.retain(|k, x| fits(serde_json::json!({ section: { k: x } })));
+                true
+            }
+            v => fits(serde_json::json!({ section: v })),
+        });
+        serde_json::from_value(Value::Object(all)).ok()
     }
 
     pub fn to_json(&self) -> String {
@@ -780,7 +797,8 @@ impl Unread {
 }
 
 /// Writes whole or not at all; what was there becomes the backup.
-pub(crate) fn write_whole(path: &Path, text: &str) -> io::Result<()> {
+/// Never half a file: written beside, then put in its place.
+pub fn write_whole(path: &Path, text: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -838,6 +856,20 @@ mod tests {
         assert_eq!(got, c);
         assert!(matches!(how, Loaded::Recovered(_)));
         assert_eq!(std::fs::read_to_string(s.path().with_extension("json.bad")).unwrap(), "{ oops");
+    }
+
+    #[test]
+    fn one_wrong_value_costs_only_itself() {
+        let c = Config::from_json(
+            r#"{"version":5,"general":7,"appearance":{"theme":"from-the-future","blur":false},"island":{"gap":12,"style":3},"dock":{"enabled":true,"pins":"?"}}"#,
+        )
+        .unwrap();
+        assert_eq!(c.appearance.theme, Config::default().appearance.theme);
+        assert!(!c.appearance.blur && c.dock.enabled && c.dock.pins.is_empty());
+        assert_eq!((c.island.gap, c.island.style, c.general), (12.0, Style::Island, General::default()));
+        for none in ["", "{ oops", "7"] {
+            assert!(Config::from_json(none).is_err(), "{none}");
+        }
     }
 
     #[test]

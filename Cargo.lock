@@ -197,7 +197,9 @@ dependencies = [
  "hdx-animation",
  "hdx-core",
  "hdx-island",
+ "hdx-media",
  "hdx-renderer",
+ "hdx-system-monitor",
  "tiny-skia",
 ]
 

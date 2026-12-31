@@ -137,6 +137,8 @@ struct App {
     moving: bool,
 
     liquid: Liquid,
+    /// Pictures kept for files on the shelf.
+    shelf_images: Vec<u64>,
     shelf_pending: Vec<String>,
     next_screen: u64,
 
@@ -455,6 +457,7 @@ impl App {
             beats: Beats::default(),
             moving: false,
             liquid: Liquid::default(),
+            shelf_images: Vec::new(),
             shelf_pending: Vec::new(),
             next_screen: 0,
             island: Island::default(),
@@ -1139,6 +1142,8 @@ impl App {
         }
         match k {
             DockKey::Start => self.toggle_start(),
+            // Once more, and it goes, as Windows' own does.
+            DockKey::Search if self.island.is_open() && self.island.tab() == Tab::Search && self.windows.has_keyboard() => self.toggle_island(),
             DockKey::Search => self.search_from_dock(),
             DockKey::Quick => self.toggle_panel(PanelKind::Quick),
             DockKey::Notices => self.toggle_panel(PanelKind::Notices),
@@ -1914,7 +1919,10 @@ impl App {
                     log::write(&format!("drag out: {e}"));
                 }
             }
-            Effect::Shelf => self.save_shelf(),
+            Effect::Shelf => {
+                self.forget_shelved();
+                self.save_shelf();
+            }
         }
     }
 
@@ -2348,8 +2356,10 @@ impl App {
                     if let Some(old) = f.image.take() {
                         self.images.remove(old);
                     }
-                    f.image = Some(self.images.keep(p));
+                    let id = self.images.keep(p);
+                    f.image = Some(id);
                     f.gone = false;
+                    self.shelf_images.push(id);
                 }
             }
             News::ShelfGone(path) => {
@@ -2402,10 +2412,22 @@ impl App {
         self.shelf_pending = paths;
     }
 
+    /// Lets go of the pictures of files that were taken off the shelf.
+    fn forget_shelved(&mut self) {
+        let (shelf, images) = (&self.model.shelf, &mut self.images);
+        self.shelf_images.retain(|id| {
+            let keep = shelf.iter().any(|f| f.image == Some(*id));
+            if !keep {
+                images.remove(*id);
+            }
+            keep
+        });
+    }
+
     fn save_shelf(&mut self) {
         let mut kept = hdx_core::shelf::Shelf::default();
         kept.add(&self.model.shelf.iter().map(|f| f.path.clone()).collect::<Vec<_>>());
-        if let Err(e) = std::fs::write(&self.shelf_file, kept.to_json()) {
+        if let Err(e) = hdx_core::config::write_whole(&self.shelf_file, &kept.to_json()) {
             log::write(&format!("shelf not saved: {e}"));
         }
     }
@@ -2427,11 +2449,7 @@ impl App {
                 }
             }
         }
-        for f in old.into_iter().filter(|f| !self.model.shelf.iter().any(|s| s.path == f.path)) {
-            if let Some(id) = f.image {
-                self.images.remove(id);
-            }
-        }
+        self.forget_shelved();
         if !fresh.is_empty() {
             drops::look(self.post.clone(), fresh);
         }
@@ -2570,7 +2588,9 @@ impl App {
                     Key::Down => SettingsKey::Down,
                     Key::BackTab => SettingsKey::Previous,
                     Key::Enter | Key::Space => SettingsKey::Enter,
-                    _ => SettingsKey::Next,
+                    Key::Tab => SettingsKey::Next,
+                    // Nothing is written there.
+                    _ => return,
                 };
                 s.ui.key(key, &mut cfg)
             }

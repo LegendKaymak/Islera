@@ -99,7 +99,8 @@ impl Sum {
             return None;
         }
         let v = if self.next("-").is_some() {
-            -self.one()?
+            // The power comes first: -2^2 is -4.
+            -self.power()?
         } else if self.next("(").is_some() {
             let v = self.add()?;
             self.next(")")?;
@@ -139,6 +140,7 @@ mod tests {
         assert_eq!(sum("12,5 * (3 + 4)"), Some(87.5));
         assert_eq!(sum("200 * 18%"), Some(36.0));
         assert_eq!(sum("2^3^2 - -1"), Some(513.0));
+        assert_eq!((sum("-2^2"), sum("2^-1"), sum("-(1+2)*3")), (Some(-4.0), Some(0.5), Some(-9.0)));
         for s in ["code", "12", "1/0", "3 +", "(1+2", "a+b"] {
             assert_eq!(sum(s), None, "{s}");
         }

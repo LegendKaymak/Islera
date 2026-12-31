@@ -180,7 +180,7 @@ fn place(dir: &Path, home: &Path) -> String {
 
 /// Opens the folder of `path` in Explorer, with it chosen.
 pub fn reveal(path: &str) {
-    let args = HSTRING::from(format!("/select,\"{path}\""));
+    let args = HSTRING::from(format!("/select,\"{}\"", as_it_is_now(path)));
     // SAFETY: NUL-terminated strings that outlive the call.
     let r = unsafe { ShellExecuteW(None, w!("open"), w!("explorer.exe"), &args, None, SW_SHOWNORMAL) };
     if r.0 as isize <= 32 {
@@ -207,19 +207,50 @@ pub fn terminal() -> &'static str {
     if there { "wt.exe" } else { "powershell.exe" }
 }
 
+/// Where a program is that lay in a folder named after its version, and has
+/// been brought up to date since. Everything else is where it was.
+pub(crate) fn as_it_is_now(path: &str) -> std::borrow::Cow<'_, str> {
+    let drive = path.as_bytes().get(1) == Some(&b':');
+    if !drive || !path.to_ascii_lowercase().ends_with(".exe") || Path::new(path).exists() {
+        return path.into();
+    }
+    let Some((base, file)) = hdx_core::dock::versioned(path).or_else(|| path.rsplit_once('\\')) else { return path.into() };
+    let there = |e: &std::fs::DirEntry| e.path().join(file).is_file();
+    let folders: Vec<String> = std::fs::read_dir(base).into_iter().flatten().flatten().filter(there).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    hdx_core::dock::newest(&folders).map_or(path.into(), |f| format!("{base}\\{f}\\{file}").into())
+}
+
+/// Where a program is started: many look for their own files there. Shortcuts
+/// say it themselves.
+fn starts_in(target: &str) -> Option<String> {
+    let low = target.to_ascii_lowercase();
+    if ![".exe", ".com", ".bat", ".cmd"].iter().any(|e| low.ends_with(e)) {
+        return None;
+    }
+    match target.rsplit_once('\\') {
+        Some((dir, _)) if !low.starts_with("shell:") => Some(format!("{dir}\\")),
+        Some(_) => None,
+        None => std::env::var("USERPROFILE").ok(),
+    }
+}
+
 fn ask(target: &str, admin: bool) {
     use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
     use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
-    let (target, click) = (HSTRING::from(target), std::time::Instant::now());
+    let (target, click) = (target.to_string(), std::time::Instant::now());
     // SAFETY: a plain call. Our window had the click; the new one may come
     // to the front for it.
     let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
     crate::in_apartment("open", move || {
+        let target = as_it_is_now(&target);
+        let folder = starts_in(&target).map(HSTRING::from);
+        let target = HSTRING::from(&*target);
         let mut i = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_NOASYNC,
             lpVerb: if admin { w!("runas") } else { windows::core::PCWSTR::null() },
             lpFile: windows::core::PCWSTR(target.as_ptr()),
+            lpDirectory: folder.as_ref().map_or(windows::core::PCWSTR::null(), |f| windows::core::PCWSTR(f.as_ptr())),
             nShow: SW_SHOWNORMAL.0,
             ..Default::default()
         };
@@ -231,4 +262,37 @@ fn ask(target: &str, admin: bool) {
             Err(e) => log::write(&format!("could not open: {e}")),
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_starts_where_it_lies() {
+        assert_eq!(starts_in(r"D:\Game\game.exe").as_deref(), Some(r"D:\Game\"));
+        assert_eq!(starts_in(r"D:\game.EXE").as_deref(), Some(r"D:\"));
+        for other in [r"C:\a\Game.lnk", r"C:\a\b.txt", "ms-settings:display", r"shell:AppsFolder\{x}\Git\bash.exe", "https://a.b/c.html"] {
+            assert_eq!(starts_in(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_program_is_found_again_after_its_update() {
+        let d = std::env::temp_dir().join(format!("islera-versions-{}", std::process::id()));
+        for v in ["app-1.0.9", "app-1.0.10", "app-1.0.11"] {
+            std::fs::create_dir_all(d.join(v)).unwrap();
+        }
+        // The newest hasn't come in whole.
+        for v in ["app-1.0.9", "app-1.0.10"] {
+            std::fs::write(d.join(v).join("D.exe"), b"MZ").unwrap();
+        }
+        let at = |v: &str| d.join(v).join("D.exe").to_string_lossy().into_owned();
+        assert_eq!(as_it_is_now(&at("app-1.0.8")), at("app-1.0.10"));
+        assert_eq!(as_it_is_now(&at("app-1.0.9")), at("app-1.0.9"), "still there");
+        assert_eq!(as_it_is_now(&d.join("D.exe").to_string_lossy()), at("app-1.0.10"));
+        let gone = d.join("other.exe").to_string_lossy().into_owned();
+        assert_eq!(as_it_is_now(&gone), gone);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

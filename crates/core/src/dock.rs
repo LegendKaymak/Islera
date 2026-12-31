@@ -99,6 +99,48 @@ fn same(a: &str, b: &str) -> bool {
     !a.is_empty() && a.eq_ignore_ascii_case(b)
 }
 
+/// Programs that bring themselves up to date (Discord, Slack) lie in a folder
+/// named after their version, which is another one after each update:
+/// `C:\D\app-1.0.9\D.exe` → `C:\D` and `D.exe`. `None` for all others.
+pub fn versioned(path: &str) -> Option<(&str, &str)> {
+    let (dir, file) = path.rsplit_once('\\')?;
+    let (base, version) = dir.rsplit_once('\\')?;
+    let v = version.strip_prefix("app-").filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))?;
+    (!v.is_empty() && !file.is_empty()).then_some((base, file))
+}
+
+/// The program without its version, the same before and after an update.
+fn settled(path: &str) -> std::borrow::Cow<'_, str> {
+    versioned(path).map_or(path.into(), |(base, file)| format!("{base}\\{file}").into())
+}
+
+/// What such a program's shortcut really starts: it names `Update.exe`, and the
+/// program itself only as an argument.
+pub fn started_by(target: &str, args: &str) -> Option<String> {
+    let (dir, file) = target.rsplit_once('\\')?;
+    let rest = args.split_once("--processStart").filter(|_| file.eq_ignore_ascii_case("Update.exe"))?.1;
+    let rest = rest.trim_start_matches([' ', '=']);
+    let exe = match rest.strip_prefix('"') {
+        Some(r) => r.split('"').next()?,
+        None => rest.split_whitespace().next()?,
+    };
+    (!exe.is_empty() && !exe.contains(['\\', '/', ':'])).then(|| format!("{dir}\\{exe}"))
+}
+
+/// Of the folders beside each other the one with the newest version.
+pub fn newest(folders: &[String]) -> Option<&String> {
+    let numbers = |f: &str| f.strip_prefix("app-").map(|v| v.split(['.', '-']).map_while(|n| n.parse::<u64>().ok()).collect::<Vec<_>>()).filter(|n| !n.is_empty());
+    folders.iter().filter_map(|f| Some((numbers(f)?, f))).max_by(|a, b| a.0.cmp(&b.0)).map(|f| f.1)
+}
+
+fn same_program(a: &str, b: &str) -> bool {
+    same(&settled(a), &settled(b))
+}
+
+fn key_of_pin(p: &Pin) -> String {
+    settled(if p.program.is_empty() { &p.shortcut } else { &p.program }).to_lowercase()
+}
+
 /// `C:\a\Notes.exe` → `Notes`.
 fn stem(path: &str) -> &str {
     let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
@@ -147,7 +189,7 @@ fn key_of(w: &Window) -> String {
         return w.app.to_lowercase();
     }
     let host = stem(&w.program).eq_ignore_ascii_case("ApplicationFrameHost");
-    if w.program.is_empty() || host { format!("window:{}", w.id) } else { w.program.to_lowercase() }
+    if w.program.is_empty() || host { format!("window:{}", w.id) } else { settled(&w.program).to_lowercase() }
 }
 
 /// The buttons: the pins in their order, each with its windows, then the
@@ -156,7 +198,7 @@ pub fn apps(pins: &[Pin], windows: &[Window], show_running: bool) -> Vec<App> {
     let mut out: Vec<App> = pins
         .iter()
         .map(|p| App {
-            key: if p.program.is_empty() { p.shortcut.to_lowercase() } else { p.program.to_lowercase() },
+            key: key_of_pin(p),
             name: p.name.clone(),
             shortcut: Some(p.shortcut.clone()),
             icon_of: if p.program.is_empty() { p.shortcut.clone() } else { p.program.clone() },
@@ -166,7 +208,7 @@ pub fn apps(pins: &[Pin], windows: &[Window], show_running: bool) -> Vec<App> {
         .collect();
     for w in windows {
         // The first pin and the first app of a program are one button each.
-        let of = |what: &str| pins.iter().position(|p| same(&p.program, what));
+        let of = |what: &str| pins.iter().position(|p| same_program(&p.program, what));
         if let Some(i) = of(&w.app).or_else(|| of(&w.program).filter(|_| !w.is_page())) {
             out[i].windows.push(w.clone());
             continue;
@@ -213,7 +255,7 @@ impl crate::config::Dock {
         let mut pins = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for pin in system.iter().chain(&self.pins) {
-            let key = if pin.program.is_empty() { &pin.shortcut } else { &pin.program }.to_lowercase();
+            let key = key_of_pin(pin);
             if !key.is_empty() && !self.unpinned.contains(&key) && seen.insert(key) {
                 pins.push(pin.clone());
             }
@@ -225,8 +267,8 @@ impl crate::config::Dock {
 
     pub fn toggle_pin(&mut self, app: &App) {
         let Some(target) = app.launch_target() else { return };
-        let key = if app.pinned { app.key.clone() } else { target.to_lowercase() };
-        self.pins.retain(|p| !same(&p.program, &key) && !same(&p.shortcut, &key));
+        let key = if app.pinned { app.key.clone() } else { settled(target).to_lowercase() };
+        self.pins.retain(|p| !same_program(&p.program, &key) && !same_program(&p.shortcut, &key));
         if app.pinned {
             if !self.unpinned.contains(&key) {
                 self.unpinned.push(key);
@@ -416,6 +458,31 @@ mod tests {
         assert!(d.name_pins(&[(ID.into(), "Helium".into())]));
         assert_eq!(d.pins[0].name, "Helium");
         assert!(!d.name_pins(&[(ID.into(), "Other".into())]), "it has one now");
+    }
+
+    #[test]
+    fn a_program_is_the_same_after_its_update() {
+        let (old, new) = (r"C:\D\app-1.0.9\D.exe", r"C:\D\app-1.0.10\D.exe");
+        assert_eq!(versioned(old), Some((r"C:\D", "D.exe")));
+        for other in [r"C:\D\D.exe", r"C:\D\app-data\D.exe", "D.exe", r"app-1\D.exe", ""] {
+            assert_eq!(versioned(other), None, "{other}");
+        }
+        assert_eq!(started_by(r"C:\D\Update.exe", "--processStart D.exe").as_deref(), Some(r"C:\D\D.exe"));
+        assert_eq!(started_by(r"C:\D\update.exe", r#"--processStart "D E.exe" --process-start-args x"#).as_deref(), Some(r"C:\D\D E.exe"));
+        assert_eq!(started_by(r"C:\D\Update.exe", r"--processStart ..\x.exe"), None);
+        assert_eq!(started_by(r"C:\D\D.exe", "--processStart D.exe"), None);
+        let folders = ["packages", "app-1.0.9", "app-1.0.10", "app-x"].map(String::from);
+        assert_eq!(newest(&folders).map(String::as_str), Some("app-1.0.10"));
+
+        let mut d = crate::config::Dock::default();
+        d.toggle_pin(&d.buttons(&[], &[win(1, old)])[0]);
+        let b = d.buttons(&[], &[win(2, new)]);
+        assert_eq!((b.len(), b[0].pinned, b[0].windows.len()), (1, true, 1));
+        d.toggle_pin(&b[0]);
+        assert!(d.pins.is_empty() && d.buttons(&[], &[]).is_empty());
+        // Windows' own pin of it.
+        let pin = Pin { name: "D".into(), shortcut: "D.lnk".into(), program: r"C:\D\D.exe".into() };
+        assert_eq!(apps(&[pin], &[win(1, new)], true).len(), 1);
     }
 
     #[test]

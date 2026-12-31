@@ -156,10 +156,8 @@ fn owner(h: HWND) -> Owner {
     // SAFETY: a plain query.
     unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
     let id = h.0 as isize;
-    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
-    let known = known.get_or_insert_default();
     let mut first = Instant::now();
-    if let Some((p, o, since, last)) = known.get(&id)
+    if let Some((p, o, since, last)) = KNOWN.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().get(&id)
         && *p == pid
     {
         if last.duration_since(*since) > YOUNG && last.elapsed() < OLD {
@@ -181,6 +179,9 @@ fn owner(h: HWND) -> Owner {
     }
     o.app = window_app(h).or_else(|| process_app(o.pid)).map(|id| format!("{APPS}{id}")).unwrap_or_default();
     (o.name, o.opens) = name_of(&o.app, &o.program);
+    // Not held while the shell was asked: a click must not wait for that.
+    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = known.get_or_insert_default();
     // SAFETY: a plain query. Windows that are gone needn't be known.
     known.retain(|h, _| unsafe { IsWindow(Some(HWND(*h as *mut _))) }.as_bool());
     known.insert(id, (pid, o.clone(), first, Instant::now()));
@@ -214,6 +215,7 @@ fn app_name(target: &str) -> Option<String> {
 
 /// What a program's file says it is, as Windows' taskbar has it.
 fn description(program: &str) -> Option<String> {
+    let program = &*crate::finder::as_it_is_now(program);
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
     let path = HSTRING::from(program);
     let mut at = std::ptr::null_mut();
@@ -391,8 +393,11 @@ fn target_of(link: &str) -> Option<String> {
         l.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(link), STGM_READ).ok()?;
         let mut buf = [0u16; 1024];
         l.GetPath(&mut buf, std::ptr::null_mut(), 0).ok()?;
-        let n = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
-        Some(String::from_utf16_lossy(&buf[..n])).filter(|s| !s.is_empty())
+        let words = |b: &[u16]| String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]);
+        let target = Some(words(&buf)).filter(|s| !s.is_empty())?;
+        let mut args = [0u16; 1024];
+        let args = l.GetArguments(&mut args).map(|()| words(&args)).unwrap_or_default();
+        Some(hdx_core::dock::started_by(&target, &args).unwrap_or(target))
     }
 }
 
@@ -424,8 +429,9 @@ fn pin_of(list: &[u8]) -> Option<Pin> {
 pub fn pins_now() -> Vec<Pin> {
     /// The shell takes long over them, and they hardly ever change.
     static LAST: Mutex<Option<(Vec<u8>, Vec<Pin>)>> = Mutex::new(None);
-    let Some(b) = read_favorites() else { return Vec::new() };
     let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    // Explorer may be writing them just now: they are as they were.
+    let Some(b) = read_favorites() else { return last.as_ref().map(|l| l.1.clone()).unwrap_or_default() };
     if let Some((known, pins)) = last.as_ref()
         && *known == b
     {
@@ -457,6 +463,16 @@ fn parked(h: HWND) -> bool {
     unsafe { !IsIconic(h).as_bool() && GetWindowRect(h, &mut r).is_ok() && r.left <= -32000 && r.top <= -32000 }
 }
 
+/// `ShowWindow` waits until the window has done it: for one that has stopped
+/// answering that would be for good, and the dock with it.
+fn show(h: HWND, how: windows::Win32::UI::WindowsAndMessaging::SHOW_WINDOW_CMD) {
+    use windows::Win32::UI::WindowsAndMessaging::{IsHungAppWindow, ShowWindowAsync};
+    // SAFETY: plain calls; a window gone meanwhile fails them.
+    unsafe {
+        let _ = if IsHungAppWindow(h).as_bool() { ShowWindowAsync(h, how) } else { ShowWindow(h, how) };
+    }
+}
+
 /// Brings a window forward, back from minimised or from where those go.
 /// The dock just had the click, so Windows lets it.
 pub fn focus(id: u64) {
@@ -469,9 +485,9 @@ pub fn focus(id: u64) {
         let away = parked(h);
         if IsIconic(h).as_bool() || away {
             let big = away && IsZoomed(h).as_bool();
-            let _ = ShowWindow(h, SW_RESTORE);
+            show(h, SW_RESTORE);
             if big {
-                let _ = ShowWindow(h, SW_MAXIMIZE);
+                show(h, SW_MAXIMIZE);
             }
         }
         if !SetForegroundWindow(h).as_bool() {
@@ -482,8 +498,7 @@ pub fn focus(id: u64) {
 }
 
 pub fn minimize(id: u64) {
-    // SAFETY: a window gone meanwhile fails it.
-    let _ = unsafe { ShowWindow(hwnd(id), SW_MINIMIZE) };
+    show(hwnd(id), SW_MINIMIZE);
 }
 
 /// Ask one window to close normally, leaving any save prompt to its owner.
