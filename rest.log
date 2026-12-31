@@ -1,0 +1,22 @@
+2026-12-31 17:12:46 Islera 2.14.0 on Windows build 20348
+2026-12-31 17:12:46 drawn by Microsoft Basic Render Driver
+2026-12-31 17:12:46 glass: host blur=false, transparency=true, build=20348
+2026-12-31 17:12:46 audio device: Element not found. (0x80070490)
+2026-12-31 17:12:46 ready after 22 ms (15 to build), complete after 29 ms, 213.7 s after Explorer, 26 MB in use
+2026-12-31 17:12:46 taskbar: away on 1 screen(s) after 105 ms
+2026-12-31 17:12:46 glass: host blur=false, transparency=true, build=20348
+2026-12-31 17:13:02 brightness: WDM specific return code: 4200 (0x8004100C)
+2026-12-31 17:13:08 notices: access Ok(UserNotificationListenerAccessStatus(2))
+2026-12-31 17:13:19 brightness: WDM specific return code: 4200 (0x8004100C)
+2026-12-31 17:13:23 notices: access Ok(UserNotificationListenerAccessStatus(2))
+2026-12-31 17:13:46 in 1 min: 0 MB shown, 89 in memory, 51 own, graphics 0 + 0 MB; 35.7% of one processor; windows 16 x 2.0 ms, icons 215 x 12.0 ms, island 668 x 0.4 ms, dock 421 x 0.3 ms, start 37 x 0.9 ms, panel 80 x 0.4 ms; 1605 moving, 12 late, longest 13334 ms, screen 0 Hz
+2026-12-31 17:14:29 watchdog: Islera stopped with Windows' taskbar away; giving it back
+2026-12-31 17:14:34 Islera 2.14.0 on Windows build 20348
+2026-12-31 17:14:34 drawn by Microsoft Basic Render Driver
+2026-12-31 17:14:34 glass: host blur=false, transparency=true, build=20348
+2026-12-31 17:14:34 audio device: Element not found. (0x80070490)
+2026-12-31 17:14:34 ready after 19 ms (13 to build), complete after 30 ms, 322.1 s after Explorer, 26 MB in use
+2026-12-31 17:14:34 taskbar: away on 1 screen(s) after 67 ms
+2026-12-31 17:14:34 glass: host blur=false, transparency=true, build=20348
+2026-12-31 17:15:34 in 1 min: 0 MB shown, 55 in memory, 23 own, graphics 0 + 0 MB; 0.5% of one processor; windows 11 x 2.7 ms, island 26 x 0.3 ms, dock 76 x 0.3 ms; 303 moving, 2 late, longest 71 ms, screen 0 Hz
+2026-12-31 17:15:38 watchdog: Islera stopped with Windows' taskbar away; giving it back

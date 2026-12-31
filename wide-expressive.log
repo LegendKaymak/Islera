@@ -1,0 +1,8 @@
+2026-12-31 17:19:12 Islera 2.14.0 on Windows build 20348
+2026-12-31 17:19:12 drawn by Microsoft Basic Render Driver
+2026-12-31 17:19:12 glass: host blur=false, transparency=true, build=20348
+2026-12-31 17:19:12 audio device: Element not found. (0x80070490)
+2026-12-31 17:19:12 ready after 19 ms (12 to build), complete after 26 ms, 599.6 s after Explorer, 26 MB in use
+2026-12-31 17:19:12 taskbar: away on 1 screen(s) after 64 ms
+2026-12-31 17:19:12 glass: host blur=false, transparency=true, build=20348
+2026-12-31 17:19:35 watchdog: Islera stopped with Windows' taskbar away; giving it back

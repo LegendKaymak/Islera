@@ -1,0 +1,18 @@
+2026-12-31 17:20:08 Islera 2.14.0 on Windows build 20348
+2026-12-31 17:20:08 drawn by Microsoft Basic Render Driver
+2026-12-31 17:20:08 glass: host blur=false, transparency=true, build=20348
+2026-12-31 17:20:08 audio device: Element not found. (0x80070490)
+2026-12-31 17:20:08 ready after 21 ms (13 to build), complete after 32 ms, 656.3 s after Explorer, 27 MB in use
+2026-12-31 17:20:08 taskbar: away on 1 screen(s) after 77 ms
+2026-12-31 17:20:08 glass: host blur=false, transparency=true, build=20348
+2026-12-31 17:20:15 game: powershell under the strip
+2026-12-31 17:20:40 ended: 65 MB, 750 ms of processor time; windows 9 x 4.2 ms, icons 216 x 10.8 ms, island 109 x 0.3 ms, dock 98 x 0.3 ms; 586 moving, 2 late, longest 81 ms, screen 0 Hz
+2026-12-31 17:20:40 another version ran; it has made room
+2026-12-31 17:20:40 Islera 2.14.0 on Windows build 20348
+2026-12-31 17:20:40 drawn by Microsoft Basic Render Driver
+2026-12-31 17:20:40 glass: host blur=false, transparency=true, build=20348
+2026-12-31 17:20:40 audio device: Element not found. (0x80070490)
+2026-12-31 17:20:40 ready after 19 ms (13 to build), complete after 25 ms, 688.4 s after Explorer, 26 MB in use
+2026-12-31 17:20:40 taskbar: away on 1 screen(s) after 63 ms
+2026-12-31 17:20:40 glass: host blur=false, transparency=true, build=20348
+2026-12-31 17:20:45 watchdog: Islera stopped with Windows' taskbar away; giving it back
