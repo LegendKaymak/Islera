@@ -37,7 +37,7 @@ pub enum Told {
     Shot(String),
     /// A file was made, under this name.
     Made(String),
-    /// Another version of the program than last time.
+    /// The program was updated, to this version. A click says what is new.
     Version(String),
     /// The island goes until it is called back.
     Quiet,
@@ -68,7 +68,7 @@ impl Told {
 
     /// One line is enough for it.
     pub fn small(&self) -> bool {
-        !matches!(self, Told::Nothing | Told::Output(_) | Told::BatteryLow | Told::BatteryFull | Told::Drive(..))
+        !matches!(self, Told::Nothing | Told::Version(_) | Told::Output(_) | Told::BatteryLow | Told::BatteryFull | Told::Drive(..))
     }
 
     pub fn stays_ms(&self) -> u64 {
@@ -77,6 +77,7 @@ impl Told {
             Told::Newer(_) => 4_000,
             Told::Played(..) => 5_000,
             Told::Unseen => 7_000,
+            Told::Version(_) => 12_000,
             _ => Peek::Told.stays_ms(),
         }
     }

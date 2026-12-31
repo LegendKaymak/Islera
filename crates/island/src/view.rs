@@ -27,8 +27,10 @@ use hdx_core::wallpapers::{Pick, Section};
 
 mod expressive;
 mod extras;
+mod news;
 pub(crate) use extras::sky_icon;
 pub use extras::{shelf_cols, shelf_rows};
+pub(crate) use news::news_room;
 
 const CLOSED_H: f32 = 32.0;
 /// As wide as the notch of a phone looks on a desk.
@@ -44,6 +46,8 @@ pub enum Face {
     Strip,
     Peek(Peek),
     Open,
+    /// What the last update brought, as large as the open one.
+    News,
 }
 
 /// Switches on the Controls tab.
@@ -144,6 +148,8 @@ pub enum Action {
     ShelfReveal,
     ShelfRemove,
     ShelfClear,
+    /// What is new has been read.
+    NewsDone,
 }
 
 /// A place that can be clicked, or dragged along when it is a slider.
@@ -379,7 +385,7 @@ pub fn size(face: Face, m: &Model, cfg: &Config) -> (f32, f32) {
         Face::Peek(Peek::Told) if matches!(m.told, Told::Brightness(_)) => LEVEL,
         Face::Peek(Peek::Told) if m.told.small() => (m.told.width(), 38.0),
         Face::Peek(_) => (340.0, 58.0),
-        Face::Open => (cfg.island.width, cfg.island.height),
+        Face::Open | Face::News => (cfg.island.width, cfg.island.height),
     }
 }
 
@@ -390,6 +396,8 @@ pub struct Look<'a> {
     pub tr: Tr,
     pub pointer: Option<(f32, f32)>,
     pub tab: Tab,
+    /// How far down what is new has been read, in units.
+    pub read: f32,
     pub month: i32,
     pub seek: Option<f32>,
     pub arrive: f32,
@@ -496,6 +504,7 @@ impl Look<'_> {
             Face::Strip => self.strip(r, s),
             Face::Peek(p) => self.peek(p, r, s),
             Face::Open => self.open(r, s, hits),
+            Face::News => self.news(r, s, hits),
         }
     }
 
@@ -859,6 +868,10 @@ impl Look<'_> {
                     s.shift(from, 0.0, if *came { -22.0 * left } else { 0.0 });
                     two(s, self.tr.get(if *came { "told.drive.in" } else { "told.drive.out" }), &format!("{letter}:"));
                 }
+                Told::Version(v) => {
+                    disc(s, Icon::Spark);
+                    two(s, self.tr.get("told.version"), &self.tr.get("told.version.see").replace("{}", v));
+                }
                 low => self.cell(badge, *low == Told::BatteryFull, s, |s, a, b| two(s, a, b)),
             },
             Peek::Power => {
@@ -989,11 +1002,10 @@ impl Look<'_> {
                 label(s, self.tr.get("told.strip"));
                 self.knob(r, k, s);
             }
-            Told::Shot(_) | Told::Made(_) | Told::Version(_) | Told::Newer(_) | Told::Quiet | Told::Played(..) | Told::Unseen => {
+            Told::Shot(_) | Told::Made(_) | Told::Newer(_) | Told::Quiet | Told::Played(..) | Told::Unseen => {
                 let word = |k: &'static str| self.tr.get(k).to_string();
                 let (icon, said, name) = match &self.model.told {
                     Told::Shot(name) => (Icon::Camera, word("told.shot"), name.clone()),
-                    Told::Version(name) => (Icon::Spark, format!("Islera {name}"), word("told.version")),
                     Told::Newer(name) => (Icon::Spark, format!("Islera {name}"), word("told.newer")),
                     Told::Quiet => (Icon::Game, word("ctl.gaming"), if self.cfg.general.hotkey { word("told.quiet") } else { String::new() }),
                     Told::Played(minutes, fps) => (Icon::Game, word("told.played"), played(*minutes, *fps, self.tr)),

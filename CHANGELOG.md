@@ -4,6 +4,7 @@
 
 ### Türkçe
 
+- Güncellemeden sonra ada "Islera güncellendi" diye açılıyor. Üstüne basınca yenilikler görünüyor.
 - Dock'ta uygulamalar artık gerçek adlarıyla görünüyor. "Helium.OKVN2SQU2…" gibi kimlikler, "App" ve pencere başlığı ad olarak yazılmıyor. Önceden yanlış adla sabitlenenler kendiliğinden düzeliyor.
 - Dock'taki ad etiketinin yazısı artık kenarlara yapışmıyor, etiketin genişliği yazıya uyuyor.
 - Windows tuşu, Ctrl+Esc, Win+A, Win+N ve Win+S artık Islera'nın menülerini gerçekten açıyor. Önceki sürümde Windows bu tuşları kendinde tutuyordu.
@@ -21,6 +22,7 @@
 
 ### English
 
+- After an update the island opens with "Islera was updated". A click on it shows what is new.
 - Apps on the Dock go by their real names, no longer by an id such as "Helium.OKVN2SQU2…", by "App" or by a window's title. Pins that were saved with a wrong name are put right.
 - The words of a name tag on the Dock keep their distance from its ends, and the tag is as wide as they need.
 - The Windows key, Ctrl+Esc, Win+A, Win+N and Win+S now do open Islera's menus. Before, Windows kept these keys to itself.

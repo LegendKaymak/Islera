@@ -243,6 +243,8 @@ pub struct Logo {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Model {
+    /// What the last update brought.
+    pub news: Vec<hdx_core::news::Brought>,
     /// A clock that never goes back, in milliseconds.
     pub now: u64,
     pub moment: Moment,
@@ -298,6 +300,7 @@ pub struct Model {
 impl Default for Model {
     fn default() -> Self {
         Self {
+            news: Vec::new(),
             now: 0,
             moment: Moment { date: Date::new(2026, 1, 1), hour: 0, minute: 0, second: 0 },
             track: None,

@@ -19,6 +19,7 @@ pub mod jumps;
 pub mod links;
 pub mod lists;
 pub mod lyrics;
+pub mod news;
 pub mod panel;
 pub mod sampling;
 pub mod shelf;

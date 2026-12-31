@@ -9,6 +9,7 @@ use hdx_core::corner::Id;
 use hdx_core::dock::{Pin, Window};
 use hdx_core::i18n::{Lang, Tr};
 use hdx_core::lists::{Task, task_from};
+use hdx_core::news::Brought;
 use hdx_core::panel::{Net, Notice, Output, Switches};
 use hdx_core::theme::{Found, ThemeId, resolve};
 use hdx_core::wallpapers::Section;
@@ -144,7 +145,7 @@ fn config(d: &mut Dice) -> Config {
 
 /// Something about the machine is different from now on.
 fn happens(d: &mut Dice, m: &mut Model, i: &mut Island, c: &Config) {
-    match d.of(24) {
+    match d.of(25) {
         0 => {
             m.track = (!d.one_in(3)).then(|| Track {
                 title: d.words(),
@@ -205,6 +206,10 @@ fn happens(d: &mut Dice, m: &mut Model, i: &mut Island, c: &Config) {
             i.tell(t, m, c);
         }
         22 => i.tell(Told::Output(d.words()), m, c),
+        23 => {
+            m.news = (0..d.of(4)).map(|_| Brought { version: d.words(), things: (0..d.of(9)).map(|_| d.words()).collect() }).collect();
+            i.tell(Told::Version(d.words()), m, c);
+        }
         _ => m.moment = d.moment(),
     }
 }

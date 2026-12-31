@@ -172,12 +172,25 @@ fn main() {
         ("played", Told::Played(72, Some(141))),
         ("unseen", Told::Unseen),
         ("newer", Told::Newer("2.7.0".into())),
+        ("updated", Told::Version(env!("CARGO_PKG_VERSION").into())),
     ] {
         let mut m = model.clone();
         m.told = told;
         let mut island = Island::default();
         island.peek(Peek::Told, m.now);
         shot(&format!("alert-{name}"), &mut island, &m, &cfg, tr);
+    }
+    // What an update brought, on a dark and on a light theme.
+    let mut m = model.clone();
+    for (name, old, theme, lang) in [("news", "2.13.1", cfg.appearance.theme, Lang::Tr), ("news-long", "2.11.0", ThemeId::Light, Lang::En)] {
+        m.news = hdx_core::news::since(old, Tr::new(lang, ""));
+        let mut c = cfg.clone();
+        c.appearance.theme = theme;
+        let mut island = Island::default();
+        island.open_news(&c, false);
+        shot(name, &mut island, &m, &c, Tr::new(lang, ""));
+        (0..9).for_each(|_| drop(island.wheel(false, &m)));
+        shot(&format!("{name}-further"), &mut island, &m, &c, Tr::new(lang, ""));
     }
     let mut game = model.clone();
     game.frames = Some(hdx_island::Frames { now: Some(92.0), ..Default::default() });

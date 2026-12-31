@@ -70,6 +70,11 @@ public static class Desk {
         GetWindowRect(FindWindowW("Islera.DockPointer", null), out r);
         return new int[] { r.l, r.t, r.r, r.b };
     }
+    public static int[] IslandAt() {
+        R r;
+        GetWindowRect(FindWindowW("Islera.Pointer", null), out r);
+        return new int[] { r.l, r.t, r.r, r.b };
+    }
     public static void Tab(int index, bool battery) {
         IntPtr h = FindWindowW("Islera.Pointer", null);
         R r;
@@ -226,6 +231,22 @@ $p = Start-Islera
 Start-Sleep 64
 Stop-Islera 'rest' $p
 if (Test-Path "$dir\data\icons") { Copy-Item "$dir\data\icons" $out -Recurse }
+
+# After an update the island says so, once somebody is there, and a click on it
+# says what is new.
+$c = Config 'expressive'; $c.general.version = '2.13.1'
+$p = Start-Islera $c
+Start-Sleep 5; [Desk]::Keys($ctrl); Start-Sleep 4; Picture 'news-1'
+$small = [Desk]::IslandAt()
+[Desk]::Click($middle, $small[1] + 20, $false); Start-Sleep 3; Picture 'news-2'
+$large = [Desk]::IslandAt()
+Write-Host "news: the island is at $small, then at $large"
+if (($small[2] - $small[0]) -lt 300 -or ($small[3] - $small[1]) -gt 160) { $wrong.Add('news: the update was not told') }
+if (($large[3] - $large[1]) -lt 200) { $wrong.Add('news: a click did not say what is new') }
+[void][Desk]::SetCursorPos($middle, 700); Start-Sleep 3
+$kept = (Get-Content "$dir\data\config.json" -Raw | ConvertFrom-Json).general.version
+if ($kept -ne $version) { $wrong.Add("news: they would be told again, $kept was kept") }
+Stop-Islera 'news' $p
 
 # Liquid glass hides itself from pictures; its log says how it did.
 $p = Start-Islera (Config 'liquid-glass')

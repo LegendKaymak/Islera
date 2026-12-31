@@ -193,6 +193,14 @@ pub struct Island {
     touched: (f32, f32),
     /// Where the light was last.
     lit: Option<(f32, f32)>,
+    /// What the last update brought is open, and the tab that comes back
+    /// after it.
+    news: Option<Tab>,
+    /// How far down it has been read, in units.
+    read: f32,
+    /// The version whose news have still to be told: something else may come
+    /// between them.
+    due: Option<String>,
 }
 
 impl Default for Island {
@@ -240,6 +248,9 @@ impl Default for Island {
             tremble: Spring::at(0.0),
             touched: (0.0, 0.0),
             lit: None,
+            news: None,
+            read: 0.0,
+            due: None,
         }
     }
 }
@@ -273,11 +284,34 @@ impl Island {
             Mode::Closed if cfg.island.style == Style::Hyper && self.pointer.is_none() && !Self::busy(model, cfg) => Face::Line,
             Mode::Closed => Face::Closed,
             Mode::Peek { what, .. } => Face::Peek(what),
+            Mode::Open if self.news.is_some() => Face::News,
             Mode::Open => Face::Open,
         }
     }
 
+    /// "Islera was updated" is what it says now.
+    fn announces(&self, model: &Model) -> bool {
+        matches!(self.mode, Mode::Peek { what: Peek::Told, .. }) && matches!(model.told, Told::Version(_))
+    }
+
+    /// Opens it on what the last update brought.
+    pub fn open_news(&mut self, cfg: &Config, by_key: bool) {
+        self.open(cfg, by_key);
+        self.typing.on = false;
+        // A tab that keeps still and takes no words, behind it.
+        self.news = Some(std::mem::replace(&mut self.tab, Tab::Calendar));
+        self.read = 0.0;
+        self.due = None;
+    }
+
+    fn leave_news(&mut self) {
+        if let Some(t) = self.news.take() {
+            self.tab = t;
+        }
+    }
+
     pub fn open(&mut self, cfg: &Config, by_key: bool) {
+        self.leave_news();
         if !cfg.island.tabs.contains(&self.tab) {
             self.tab = cfg.island.tabs.first().copied().unwrap_or(Tab::Home);
         }
@@ -296,6 +330,7 @@ impl Island {
     }
 
     pub fn close(&mut self) {
+        self.leave_news();
         self.held = None;
         self.pressed = None;
         self.since = None;
@@ -308,7 +343,13 @@ impl Island {
     }
 
     pub fn toggle(&mut self, model: &Model, cfg: &Config) {
-        if self.is_open() { self.close() } else { self.open_at(model, cfg, true) }
+        if self.is_open() {
+            self.close()
+        } else if self.announces(model) {
+            self.open_news(cfg, true)
+        } else {
+            self.open_at(model, cfg, true)
+        }
     }
 
     /// Opens it where one wants to be: at the song while one plays, else
@@ -409,6 +450,9 @@ impl Island {
 
     /// Something about the machine is worth a moment, if it is wanted.
     pub fn tell(&mut self, told: Told, model: &mut Model, cfg: &Config) {
+        if let Told::Version(v) = &told {
+            self.due = Some(v.clone());
+        }
         // What rang comes first, and a charger dims the screen by itself.
         let busy = match self.mode {
             Mode::Peek { what: Peek::TimerDone | Peek::PhaseDone(_) | Peek::Reminder, .. } => true,
@@ -422,6 +466,10 @@ impl Island {
         model.told = told;
         self.peek(Peek::Told, model.now);
         self.mode = Mode::Peek { what: Peek::Told, until };
+        if self.announces(model) {
+            self.ring.jump(0.0);
+            self.ring.target = 1.0;
+        }
     }
 
     /// On to `tab`, its contents coming in anew.
@@ -439,6 +487,7 @@ impl Island {
     }
 
     pub fn set_tab(&mut self, tab: Tab) {
+        self.leave_news();
         if tab != self.tab {
             self.tab = tab;
             self.typing.pick = 0;
@@ -694,7 +743,11 @@ impl Island {
         }
         pressed?;
         if !self.is_open() {
-            self.open_at(model, cfg, false);
+            if self.announces(model) {
+                self.open_news(cfg, false)
+            } else {
+                self.open_at(model, cfg, false)
+            }
             return None;
         }
         // Down and up on the same thing, also when it moves meanwhile.
@@ -704,6 +757,10 @@ impl Island {
 
     /// The wheel turns the volume, and the months on the calendar.
     pub fn wheel(&mut self, up: bool, model: &Model) -> Option<Effect> {
+        if self.news.is_some() {
+            self.read = (self.read + if up { -54.0 } else { 54.0 }).max(0.0);
+            return None;
+        }
         if self.is_open() && self.tab == Tab::Calendar {
             self.month += if up { -1 } else { 1 };
             return None;
@@ -734,6 +791,18 @@ impl Island {
 
     pub fn key(&mut self, key: Key, model: &mut Model, cfg: &Config) -> Option<Effect> {
         if !self.is_open() {
+            return None;
+        }
+        if self.news.is_some() {
+            match key {
+                Key::Up => self.read -= 36.0,
+                Key::Down => self.read += 36.0,
+                Key::Home => self.read = 0.0,
+                Key::End => self.read = f32::MAX,
+                Key::Escape | Key::Enter | Key::Space => self.close(),
+                _ => {}
+            }
+            self.read = self.read.max(0.0);
             return None;
         }
         if let Some(done) = self.edit(key, model, cfg) {
@@ -979,6 +1048,7 @@ impl Island {
                     return Some(Effect::SetWall(p));
                 }
             }
+            Action::NewsDone => self.close(),
             Action::Gaming => {
                 self.close();
                 return Some(Effect::GamingMode);
@@ -1025,6 +1095,8 @@ impl Island {
                 Mode::Open if self.holds() => {}
                 Mode::Open if over(cfg.island.close_delay_ms) => self.close(),
                 Mode::Open => {}
+                // There to be read, not in the way: only a click opens it.
+                _ if self.announces(model) => {}
                 _ if cfg.island.open_on_hover && !self.sated && self.pressed.is_none() && over(cfg.island.hover_delay_ms) => self.open_at(model, cfg, false),
                 _ => {}
             }
@@ -1032,7 +1104,15 @@ impl Island {
         if let Mode::Peek { until, .. } = self.mode
             && now >= until
         {
-            self.mode = Mode::Closed;
+            // Under the strip of a game nobody has seen it.
+            if self.announces(model) && model.frames.is_none() {
+                self.due = None;
+            }
+            if self.announces(model) && self.pointer.is_some() {
+                self.mode = Mode::Peek { what: Peek::Told, until: now + 1_500 };
+            } else {
+                self.mode = Mode::Closed;
+            }
         }
         if self.seek.is_some_and(|(_, until)| now >= until) {
             self.seek = None;
@@ -1047,6 +1127,13 @@ impl Island {
             && let Some(p) = self.later.take()
         {
             self.peek(p, now);
+        }
+        // Something came between: once more, from the start.
+        if self.mode == Mode::Closed
+            && model.frames.is_none()
+            && let Some(v) = self.due.take()
+        {
+            self.tell(Told::Version(v), model, cfg);
         }
         if model.timers.countdown.take_finished(now) {
             self.peek(Peek::TimerDone, now);
@@ -1116,7 +1203,7 @@ impl Island {
                 if !self.holds() {
                     by(after(cfg.island.close_delay_ms));
                 }
-            } else if cfg.island.open_on_hover && !self.sated && self.pressed.is_none() {
+            } else if cfg.island.open_on_hover && !self.announces(model) && !self.sated && self.pressed.is_none() {
                 by(after(cfg.island.hover_delay_ms));
             }
         }
@@ -1225,6 +1312,9 @@ impl Island {
         let (n, fit) = written::rows(self.tab, cfg, model, &self.typing);
         self.typing.top = self.typing.top.min(n.saturating_sub(fit));
         self.still = !moving;
+        if self.news.is_some() {
+            self.read = self.read.min(view::news_room(model, cfg));
+        }
         self.dot.target = self.tab_place(cfg);
         if self.arrive.value == 0.0 {
             self.side = match self.dot.target - self.dot.value {
@@ -1480,7 +1570,7 @@ impl Island {
             behind.set(None);
             // Contents stay where they are while the body grows around them.
             let area = match face {
-                Face::Open => anchor.place(cw, ch, cfg.island.width, cfg.island.height, away),
+                Face::Open | Face::News => anchor.place(cw, ch, cfg.island.width, cfg.island.height, away),
                 _ => {
                     let (w, h) = view::size(face, model, cfg);
                     body.centered(w, h)
@@ -1493,6 +1583,7 @@ impl Island {
                 tr,
                 pointer,
                 tab: self.tab,
+                read: self.read,
                 month: self.month,
                 seek: self.seek.map(|s| s.0),
                 arrive: self.arrive.value.clamp(0.0, 1.0),
@@ -1672,6 +1763,60 @@ mod tests {
         assert!(d.island.is_open(), "a short slip outside is forgiven");
         d.wait(200);
         assert!(!d.island.is_open());
+    }
+
+    fn updated() -> Desk {
+        let mut d = Desk::new();
+        let things = (0..14).map(|i| format!("{i:02}: something that takes a few more words than one line of the island has room for, so it goes on.")).collect();
+        d.model.news = vec![hdx_core::news::Brought { version: "9.0.0".into(), things }];
+        d.island.tell(Told::Version("9.0.0".into()), &mut d.model, &d.cfg);
+        d
+    }
+
+    #[test]
+    fn after_an_update_a_click_says_what_is_new() {
+        let mut d = updated();
+        assert_eq!(d.face(), Face::Peek(Peek::Told));
+        d.settle();
+        // The pointer on it keeps it there, and doesn't open something else.
+        d.enter();
+        for _ in 0..40 {
+            d.wait(500);
+            assert_eq!(d.face(), Face::Peek(Peek::Told));
+            assert!(d.island.wake_in(&d.model, &d.cfg) >= 16, "it doesn't turn round and round");
+        }
+        let (x, y) = d.mid();
+        d.island.press(x, y, &d.model);
+        d.island.release(x, y, &mut d.model, &d.cfg);
+        assert_eq!(d.face(), Face::News);
+        let says = |f: &Frame, w: &str| f.scene.cmds.iter().any(|c| matches!(c, hdx_renderer::Cmd::Text { text, .. } if text.contains(w)));
+        let f = d.settle();
+        assert!(says(&f, "00: something") && !says(&f, "13: something"));
+        for _ in 0..60 {
+            assert_eq!(d.island.wheel(false, &d.model), None);
+        }
+        let f = d.settle();
+        assert!(!says(&f, "00: something") && says(&f, "13: something"));
+        d.click(Action::NewsDone);
+        assert!(!d.island.is_open());
+        // What was open before is open again, and it isn't told twice.
+        let tab = d.island.tab();
+        d.wait(60_000);
+        assert_eq!((d.face(), tab), (Face::Closed, Tab::Media));
+    }
+
+    #[test]
+    fn news_of_an_update_are_told_again_when_something_came_between() {
+        let mut d = updated();
+        d.wait(1_000);
+        d.island.peek(Peek::Volume, d.model.now);
+        d.wait(1_500);
+        assert!(d.island.announces(&d.model));
+        d.wait(12_100);
+        d.wait(100);
+        assert_eq!(d.face(), Face::Closed, "nobody wanted to know");
+        d.wait(60_000);
+        assert_eq!(d.face(), Face::Closed);
     }
 
     #[test]

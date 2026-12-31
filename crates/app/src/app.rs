@@ -67,6 +67,9 @@ const PLAYED_MS: (u64, u64) = (3_000, 10_000);
 const UPDATE_MS: (u64, u64, u64, u64) = (90_000, 24 * 3_600_000, 60_000, 30_000);
 /// So long without a key or the pointer nobody is at the machine.
 const IDLE_MS: u32 = 5 * 60_000;
+/// After an update: how long after the start that is told, how often it is
+/// tried again, and how short ago somebody touched the machine for it.
+const NEWS_MS: (u64, u64, u32) = (2_500, 2_000, 5_000);
 /// A change is written this much later, so a dragged slider is one write.
 const SAVE_AFTER_MS: u64 = 500;
 /// What can be searched is read anew after this long.
@@ -139,6 +142,8 @@ struct App {
     liquid: Liquid,
     /// When the icon next to the clock is tried again, and for which time.
     tray_at: Option<(u64, u32)>,
+    /// When it is next seen whether what is new can be told.
+    news_at: Option<u64>,
     /// Pictures kept for files on the shelf.
     shelf_images: Vec<u64>,
     shelf_pending: Vec<String>,
@@ -372,11 +377,15 @@ fn run(dir: PathBuf, wants_settings: bool, started: Instant) -> Result<()> {
     }
     let own = env!("CARGO_PKG_VERSION");
     if app.cfg.general.version != own {
-        // Whoever starts a new version sees that it is the one that runs.
-        if app.cfg.general.welcomed {
-            app.tell(Told::Version(own.into()));
+        let old = app.cfg.general.version.clone();
+        // Without anything to tell of, as after the first start, it only
+        // takes note.
+        app.model.news = if app.cfg.general.welcomed { hdx_core::news::since(&old, app.tr) } else { Vec::new() };
+        if app.model.news.is_empty() {
+            app.change(|c| c.general.version = own.into());
+        } else {
+            app.news_at = Some(system::now() + NEWS_MS.0);
         }
-        app.change(|c| c.general.version = own.into());
     }
     while pump.run() && !app.over {
         while let Some((from, e)) = window::next_event() {
@@ -460,6 +469,7 @@ impl App {
             moving: false,
             liquid: Liquid::default(),
             tray_at: None,
+            news_at: None,
             shelf_images: Vec::new(),
             shelf_pending: Vec::new(),
             next_screen: 0,
@@ -586,6 +596,21 @@ impl App {
         drops::accept(self.windows.felt, self.post.clone());
         self.load_shelf();
         self.touched = true;
+    }
+
+    /// "Islera was updated", as soon as somebody is there to read it: an
+    /// update goes in while nobody is. Until then it isn't taken as said.
+    fn tell_news(&mut self, now: u64) {
+        let seen = !self.hidden() && !self.fullscreen && self.model.frames.is_none() && !self.island.is_open() && self.settings.is_none() && update::idle_ms() < NEWS_MS.2;
+        if !seen {
+            self.news_at = Some(now + NEWS_MS.1);
+            return;
+        }
+        self.news_at = None;
+        self.touched = true;
+        let own = env!("CARGO_PKG_VERSION");
+        self.tell(Told::Version(own.into()));
+        self.change(|c| c.general.version = own.into());
     }
 
     /// The icon next to the clock; tried again while Explorer has no time.
@@ -2824,6 +2849,9 @@ impl App {
         if self.lists_at.is_some_and(|at| now >= at) {
             self.save_lists();
         }
+        if self.news_at.is_some_and(|at| now >= at) {
+            self.tell_news(now);
+        }
         if let Some((_, tried)) = self.tray_at.filter(|t| now >= t.0) {
             self.show_in_tray(tried);
         }
@@ -3026,6 +3054,7 @@ impl App {
             self.save_at,
             self.usage_at,
             self.tray_at.map(|t| t.0),
+            self.news_at,
             self.lists_at,
             self.shot_at,
             self.weather_at.filter(|_| !self.hidden()),
