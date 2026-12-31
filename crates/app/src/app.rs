@@ -137,6 +137,8 @@ struct App {
     moving: bool,
 
     liquid: Liquid,
+    /// When the icon next to the clock is tried again, and for which time.
+    tray_at: Option<(u64, u32)>,
     /// Pictures kept for files on the shelf.
     shelf_images: Vec<u64>,
     shelf_pending: Vec<String>,
@@ -457,6 +459,7 @@ impl App {
             beats: Beats::default(),
             moving: false,
             liquid: Liquid::default(),
+            tray_at: None,
             shelf_images: Vec::new(),
             shelf_pending: Vec::new(),
             next_screen: 0,
@@ -577,12 +580,18 @@ impl App {
         if self.dock.is_none() || !self.cfg.dock.hide_taskbar {
             taskbar::recover_at_startup();
         }
-        self.tray.add();
+        self.show_in_tray(0);
         self.audio = Audio::new(self.post.clone()).inspect_err(|e| log::write(&format!("audio: {e}"))).ok();
         self.model.volume = self.volume();
         drops::accept(self.windows.felt, self.post.clone());
         self.load_shelf();
         self.touched = true;
+    }
+
+    /// The icon next to the clock; tried again while Explorer has no time.
+    fn show_in_tray(&mut self, tried: u32) {
+        let there = self.tray.add();
+        self.tray_at = (!there && tried < 20).then(|| (system::now() + 3_000, tried + 1));
     }
 
     fn volume(&self) -> Option<Volume> {
@@ -974,7 +983,7 @@ impl App {
             }
             Event::TaskbarCreated if from != self.windows.felt => {}
             Event::TaskbarCreated => {
-                self.tray.add();
+                self.show_in_tray(0);
                 // It is also told when only the scale has changed, and by
                 // ourselves, to have programs hand their icons in again.
                 let shell = corner::shell();
@@ -2815,6 +2824,9 @@ impl App {
         if self.lists_at.is_some_and(|at| now >= at) {
             self.save_lists();
         }
+        if let Some((_, tried)) = self.tray_at.filter(|t| now >= t.0) {
+            self.show_in_tray(tried);
+        }
         if self.usage_at.is_some_and(|at| now >= at) {
             self.note_usage(now);
         }
@@ -3013,6 +3025,7 @@ impl App {
             self.played_at,
             self.save_at,
             self.usage_at,
+            self.tray_at.map(|t| t.0),
             self.lists_at,
             self.shot_at,
             self.weather_at.filter(|_| !self.hidden()),

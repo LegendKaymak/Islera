@@ -3,7 +3,7 @@
 
 use windows::Win32::Foundation::POINT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
+use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, LoadIconW, MF_SEPARATOR, MF_STRING, SetForegroundWindow, TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD,
     TPM_RIGHTBUTTON, TrackPopupMenu,
@@ -25,8 +25,9 @@ impl Tray {
         NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: self.0.hwnd(), uID: 1, ..Default::default() }
     }
 
-    /// Also after Explorer restarted, which forgets every icon.
-    pub fn add(&self) {
+    /// Also after Explorer restarted, which forgets every icon. False when it
+    /// has no time for it, as right after signing in.
+    pub fn add(&self) -> bool {
         let mut d = self.data();
         d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         d.uCallbackMessage = WM_APP_TRAY;
@@ -39,7 +40,8 @@ impl Tray {
             if let Ok(i) = GetModuleHandleW(None) {
                 d.hIcon = LoadIconW(Some(i.into()), PCWSTR(1 as _)).unwrap_or_default();
             }
-            let _ = Shell_NotifyIconW(NIM_ADD, &d);
+            // One that is there already can only be changed.
+            Shell_NotifyIconW(NIM_ADD, &d).as_bool() || Shell_NotifyIconW(NIM_MODIFY, &d).as_bool()
         }
     }
 
