@@ -353,7 +353,20 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             }
             WM_CHAR => letter(h, wp.0 as u16),
             WM_CLIPBOARDUPDATE => note(h, Event::Copied),
-            WM_ACTIVATE if wp.0 as u32 & 0xFFFF == WA_INACTIVE => note(h, Event::Deactivated),
+            WM_ACTIVATE => {
+                let off = wp.0 as u32 & 0xFFFF == WA_INACTIVE;
+                ACTIVE.set(!off);
+                listen();
+                if !off {
+                    return DefWindowProcW(hwnd, msg, wp, lp);
+                }
+                note(h, Event::Deactivated);
+            }
+            WM_KEYUP if let Some(e) = lock(wp.0 as u16) => {
+                if let Some(to) = LOCKS.get() {
+                    note(to, e);
+                }
+            }
             WM_MOUSEACTIVATE if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_NOACTIVATE.0 != 0 => return LRESULT(MA_NOACTIVATE as isize),
             WM_SETCURSOR if lp.0 as u32 & 0xFFFF == HTCLIENT => {
                 show_cursor();
@@ -781,10 +794,39 @@ pub fn watch_power(h: Handle) {
 /// keys: only their releases are looked at, and nothing is kept. A thread
 /// that gets no keys of its own never learns that a lock went on, so asking
 /// Windows from elsewhere would not do. After PixelPerch (MIT).
+///
+/// While a window of ours has the keyboard, this would keep all keys from the
+/// hook of `winkey`; such a window hears of the lock keys by itself.
 pub fn watch_locks(h: Handle, on: bool) {
-    let d = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x06, dwFlags: if on { RIDEV_INPUTSINK } else { RIDEV_REMOVE }, hwndTarget: if on { h.hwnd() } else { HWND::default() } };
+    LOCKS.set(on.then_some(h));
+    listen();
+}
+
+thread_local! {
+    /// Who is told of the lock keys, whether that listens in every program now,
+    /// and whether a window of ours has the keyboard.
+    static LOCKS: Cell<Option<Handle>> = const { Cell::new(None) };
+    static LISTENS: Cell<Option<Handle>> = const { Cell::new(None) };
+    static ACTIVE: Cell<bool> = const { Cell::new(false) };
+}
+
+fn listen() {
+    let to = LOCKS.get().filter(|_| !ACTIVE.get());
+    if LISTENS.replace(to) == to {
+        return;
+    }
+    let (flags, target) = to.map_or((RIDEV_REMOVE, HWND::default()), |h| (RIDEV_INPUTSINK, h.hwnd()));
+    let d = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: 0x06, dwFlags: flags, hwndTarget: target };
     // SAFETY: one device, of the size announced.
     let _ = unsafe { RegisterRawInputDevices(&[d], size_of::<RAWINPUTDEVICE>() as u32) };
+}
+
+/// A lock key, and how that lock stands now.
+fn lock(key: u16) -> Option<Event> {
+    let vk = [VK_CAPITAL, VK_NUMLOCK, VK_SCROLL];
+    let which = vk.iter().position(|v| v.0 == key)?;
+    // SAFETY: a plain query.
+    Some(Event::Lock(which as u8, unsafe { GetKeyState(i32::from(vk[which].0)) } & 1 != 0))
 }
 
 /// From `WM_INPUT`: a lock key let go, and how that lock stands now.
@@ -799,12 +841,10 @@ fn lock_key(lp: LPARAM) -> Option<Event> {
             return None;
         }
         let k = raw.data.keyboard;
-        let which = [VK_CAPITAL, VK_NUMLOCK, VK_SCROLL].iter().position(|v| v.0 == k.VKey)?;
         if u32::from(k.Flags) & RI_KEY_BREAK == 0 {
             return None;
         }
-        let vk = [VK_CAPITAL, VK_NUMLOCK, VK_SCROLL][which];
-        Some(Event::Lock(which as u8, GetKeyState(i32::from(vk.0)) & 1 != 0))
+        lock(k.VKey)
     }
 }
 

@@ -32,6 +32,13 @@ public static class Desk {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string name);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    // Windows' own Start, search and panels come from these.
+    public static string FrontProgram() {
+        uint pid;
+        GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+        try { return System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { return ""; }
+    }
     public static bool Front(string cls) { return GetForegroundWindow() == FindWindowW(cls, null); }
     public static void Keys(params byte[] keys) {
         foreach (byte k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
@@ -184,14 +191,20 @@ if (![Desk]::Shown("Islera.Panel")) { $wrong.Add("Quick settings did not appear"
 if (![Desk]::Shown("Islera.Panel")) { $wrong.Add("Notifications did not appear") }
 [Desk]::Keys($esc); Start-Sleep 1
 # The keys that open what the dock has: Islera's comes, Windows' own doesn't.
+function Windows-Quiet($what) {
+    $f = [Desk]::FrontProgram()
+    if ($f -match 'StartMenu|SearchHost|SearchApp|SearchUI|ShellExperience|ShellHost') { $wrong.Add("$what opened Windows' own: $f"); [Desk]::Keys($esc); Start-Sleep 1 }
+}
 [Desk]::Keys($win); Start-Sleep 3; Picture 'key-start'
 if (![Desk]::Shown("Islera.Start")) { $wrong.Add("The Windows key did not open Islera's Start") }
 elseif (![Desk]::Front("Islera.StartPointer")) { $wrong.Add("Islera's Start has not got the keyboard") }
 [Desk]::Keys($win); Start-Sleep 2; Picture 'key-start-again'
 if ([Desk]::Shown("Islera.Start")) { $wrong.Add("The Windows key did not close Islera's Start") }
+Windows-Quiet 'The Windows key, the second time,'
 foreach ($k in @{ n = 'A'; c = 0x41 }, @{ n = 'N'; c = 0x4E }) {
     [Desk]::Keys($win, $k.c); Start-Sleep 3; Picture "key-$($k.n)"
     if (![Desk]::Shown("Islera.Panel")) { $wrong.Add("Win+$($k.n) did not open Islera's panel") }
+    Windows-Quiet "Win+$($k.n)"
     [Desk]::Keys($esc); Start-Sleep 1
 }
 [Desk]::Keys($win, 0x53); Start-Sleep 2; Picture 'key-S'; [Desk]::Keys($esc); Start-Sleep 1
