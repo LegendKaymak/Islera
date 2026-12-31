@@ -142,6 +142,7 @@ struct Owner {
     program: String,
     app: String,
     name: String,
+    opens: String,
 }
 
 fn owner(h: HWND) -> Owner {
@@ -166,7 +167,7 @@ fn owner(h: HWND) -> Owner {
         }
         first = *since;
     }
-    let mut o = Owner { pid, program: program_of(pid).unwrap_or_default(), app: String::new(), name: String::new() };
+    let mut o = Owner { pid, program: program_of(pid).unwrap_or_default(), app: String::new(), name: String::new(), opens: String::new() };
     if o.program.to_lowercase().ends_with("\\applicationframehost.exe")
         // SAFETY: a plain query.
         && let Ok(core) = unsafe { FindWindowExW(Some(h), None, w!("Windows.UI.Core.CoreWindow"), None) }
@@ -179,7 +180,7 @@ fn owner(h: HWND) -> Owner {
         }
     }
     o.app = window_app(h).or_else(|| process_app(o.pid)).map(|id| format!("{APPS}{id}")).unwrap_or_default();
-    o.name = name_of(&o.app, &o.program);
+    (o.name, o.opens) = name_of(&o.app, &o.program);
     // SAFETY: a plain query. Windows that are gone needn't be known.
     known.retain(|h, _| unsafe { IsWindow(Some(HWND(*h as *mut _))) }.as_bool());
     known.insert(id, (pid, o.clone(), first, Instant::now()));
@@ -187,14 +188,15 @@ fn owner(h: HWND) -> Owner {
 }
 
 /// What Windows calls the app `target` opens: as the Applications folder has
-/// it, or as the program says of itself. Empty when neither knows.
-fn known_name(target: &str) -> String {
+/// it, or as the program says of itself. `None` when there is no such app; an
+/// empty name when it doesn't say.
+fn known_name(target: &str) -> Option<String> {
     /// The shell takes its time, and names hardly ever change.
-    static KNOWN: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+    static KNOWN: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
     if let Some(n) = KNOWN.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().get(target) {
         return n.clone();
     }
-    let name = if target.starts_with(APPS) { app_name(target) } else { description(target) }.unwrap_or_default();
+    let name = if target.starts_with(APPS) { app_name(target) } else { Some(description(target).unwrap_or_default()) };
     KNOWN.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(target.to_string(), name.clone());
     name
 }
@@ -207,7 +209,7 @@ fn app_name(target: &str) -> Option<String> {
     };
     let id = &target[APPS.len()..];
     // Some have no more of a name there than their id.
-    (!name.trim().is_empty() && !name.eq_ignore_ascii_case(id)).then(|| name.trim().to_string())
+    Some(if name.eq_ignore_ascii_case(id) { String::new() } else { name.trim().to_string() })
 }
 
 /// What a program's file says it is, as Windows' taskbar has it.
@@ -244,25 +246,30 @@ fn description(program: &str) -> Option<String> {
     (name.chars().count() <= 48 && !["electron", "setup/uninstall"].contains(&name.to_lowercase().as_str())).then_some(name)
 }
 
-fn name_of(app: &str, program: &str) -> String {
-    let host = program.to_lowercase().ends_with("\\applicationframehost.exe");
-    let own = if app.is_empty() { String::new() } else { known_name(app) };
+/// An app's name, and the program that opens it where Windows doesn't know
+/// the app by its id.
+fn name_of(app: &str, program: &str) -> (String, String) {
+    let own = if app.is_empty() { None } else { known_name(app) };
     // A web page as an app runs in the browser, and isn't called like it.
-    if !own.is_empty() || host || program.is_empty() || app.contains("_crx_") { own } else { known_name(program) }
+    if program.is_empty() || program.to_lowercase().ends_with("\\applicationframehost.exe") || app.contains("_crx_") {
+        return (own.unwrap_or_default(), String::new());
+    }
+    let opens = if own.is_none() && !app.is_empty() { program.to_string() } else { String::new() };
+    let name = own.filter(|n| !n.is_empty()).or_else(|| known_name(program)).unwrap_or_default();
+    (name, opens)
 }
 
 /// The name for a pin that has none.
 fn pin_name(target: &str) -> String {
-    let n = known_name(target);
-    if n.is_empty() { hdx_core::dock::plain_name(target).to_string() } else { n }
+    known_name(target).filter(|n| !n.is_empty()).unwrap_or_else(|| hdx_core::dock::plain_name(target).to_string())
 }
 
 /// The window as the dock sees it.
 fn describe(h: HWND) -> Window {
-    let Owner { program, app, name, .. } = owner(h);
+    let Owner { program, app, name, opens, .. } = owner(h);
     // SAFETY: a plain query.
     let minimized = unsafe { IsIconic(h).as_bool() };
-    Window { id: h.0 as usize as u64, title: title_of(h), program, app, name, minimized }
+    Window { id: h.0 as usize as u64, title: title_of(h), program, app, name, opens, minimized }
 }
 
 /// Every window that would have a taskbar button now, front first.
@@ -1156,5 +1163,19 @@ mod tests {
         let folder = |g: &str| (g == "{F}").then(|| r"C:\Program Files".to_string());
         assert_eq!(known_path(r"shell:AppsFolder\{F}\Notes\Notes.exe", folder).as_deref(), Some(r"C:\Program Files\Notes\Notes.exe"));
         assert_eq!(known_path(&format!("{APPS}{store}"), folder), None);
+    }
+
+    #[test]
+    fn apps_have_the_names_windows_gives_them() {
+        // SAFETY: the first COM call of this thread.
+        let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED) };
+        let explorer = format!("{}\\explorer.exe", std::env::var("windir").unwrap());
+        let said = known_name(&explorer).unwrap();
+        eprintln!("{explorer}: {said}; by its id: {:?}", known_name("shell:AppsFolder\\Microsoft.Windows.Explorer"));
+        assert!(!said.is_empty() && !said.contains('\\'), "{said}");
+        let nobody = "shell:AppsFolder\\Nobody.OKVN2SQU2AAZMVBXOM4D6TJ7KE";
+        assert_eq!(known_name(nobody), None);
+        assert_eq!(pin_name(nobody), "Nobody");
+        assert_eq!(name_of(nobody, &explorer), (said, explorer.clone()));
     }
 }

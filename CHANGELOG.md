@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.14.0 · 2026-12-31
+
+### Türkçe
+
+- Dock'ta uygulamalar artık gerçek adlarıyla görünüyor. "Helium.OKVN2SQU2…" gibi kimlikler, "App" ve pencere başlığı ad olarak yazılmıyor. Önceden yanlış adla sabitlenenler kendiliğinden düzeliyor.
+- Dock'taki ad etiketinin yazısı artık kenarlara yapışmıyor, etiketin genişliği yazıya uyuyor.
+- Windows tuşu, Ctrl+Esc, Win+A, Win+N ve Win+S artık Islera'nın menülerini gerçekten açıyor. Windows gereken yedek tuşlardan birini vermediğinde önceki sürümde hiçbiri çalışmıyordu.
+- Tarayıcıdan uygulama olarak kurulan sayfaların Dock'ta kendi düğmesi var, tarayıcının pencerelerine karışmıyorlar.
+- Windows'un kimliğinden tanımadığı uygulamalar sabitlenince programın kendisinden açılıyor ve simgesi oradan geliyor.
+
+### English
+
+- Apps on the Dock go by their real names, no longer by an id such as "Helium.OKVN2SQU2…", by "App" or by a window's title. Pins that were saved with a wrong name are put right.
+- The words of a name tag on the Dock keep their distance from its ends, and the tag is as wide as they need.
+- The Windows key, Ctrl+Esc, Win+A, Win+N and Win+S now do open Islera's menus. Where Windows held one of the spare keys this needs, none of them worked.
+- Web pages installed as apps have a Dock button of their own instead of joining the browser's windows.
+- An app that Windows doesn't know by its id is pinned by its program, which opens it and gives it its icon.
+
 ## 2.13.1 · 2026-12-30
 
 ### Türkçe

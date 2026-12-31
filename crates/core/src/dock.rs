@@ -60,7 +60,23 @@ pub struct Window {
     pub app: String,
     /// What the app is called; empty when it doesn't say.
     pub name: String,
+    /// What opens it anew, when that isn't `app`: some name an app that
+    /// Windows can't start. Empty when it is.
+    pub opens: String,
     pub minimized: bool,
+}
+
+impl Window {
+    /// What opens another one of it, and has its picture.
+    fn source(&self) -> &str {
+        [&self.opens, &self.app, &self.program].into_iter().find(|s| !s.is_empty()).map_or("", |s| s)
+    }
+
+    /// A web page with a window of its own. It runs in the browser, but is no
+    /// window of the browser's.
+    fn is_page(&self) -> bool {
+        self.app.contains("_crx_")
+    }
 }
 
 /// One button: a pinned app, or an app with open windows.
@@ -150,7 +166,8 @@ pub fn apps(pins: &[Pin], windows: &[Window], show_running: bool) -> Vec<App> {
         .collect();
     for w in windows {
         // The first pin and the first app of a program are one button each.
-        if let Some(i) = pins.iter().position(|p| same(&p.program, &w.program) || same(&p.program, &w.app)) {
+        let of = |what: &str| pins.iter().position(|p| same(&p.program, what));
+        if let Some(i) = of(&w.app).or_else(|| of(&w.program).filter(|_| !w.is_page())) {
             out[i].windows.push(w.clone());
             continue;
         }
@@ -170,7 +187,7 @@ pub fn apps(pins: &[Pin], windows: &[Window], show_running: bool) -> Vec<App> {
                 },
                 key,
                 shortcut: None,
-                icon_of: if w.app.is_empty() { w.program.clone() } else { w.app.clone() },
+                icon_of: w.source().to_string(),
                 windows: vec![w.clone()],
                 pinned: false,
             }),
@@ -181,12 +198,7 @@ pub fn apps(pins: &[Pin], windows: &[Window], show_running: bool) -> Vec<App> {
 
 impl App {
     pub fn launch_target(&self) -> Option<&str> {
-        self.shortcut.as_deref().filter(|s| !s.is_empty()).or_else(|| {
-            self.windows.first().and_then(|w| {
-                let path = if w.app.is_empty() { &w.program } else { &w.app };
-                (!path.is_empty()).then_some(path.as_str())
-            })
-        })
+        self.shortcut.as_deref().filter(|s| !s.is_empty()).or_else(|| self.windows.first().map(Window::source).filter(|s| !s.is_empty()))
     }
 }
 
@@ -404,6 +416,29 @@ mod tests {
         assert!(d.name_pins(&[(ID.into(), "Helium".into())]));
         assert_eq!(d.pins[0].name, "Helium");
         assert!(!d.name_pins(&[(ID.into(), "Other".into())]), "it has one now");
+    }
+
+    #[test]
+    fn a_page_as_an_app_is_no_window_of_the_browser() {
+        let browser = r"C:\Chrome\chrome.exe";
+        let page = r"shell:AppsFolder\Chrome._crx_abc";
+        let pin = |name: &str, p: &str| Pin { name: name.into(), shortcut: format!("{name}.lnk"), program: p.into() };
+        let open = [win(1, browser), Window { app: page.into(), name: "Mail".into(), ..win(2, browser) }];
+        let a = apps(&[pin("Chrome", browser)], &open, true);
+        assert_eq!(a.iter().map(|a| (a.name.as_str(), a.windows.len())).collect::<Vec<_>>(), [("Chrome", 1), ("Mail", 1)]);
+        let a = apps(&[pin("Chrome", browser), pin("Mail", page)], &open, true);
+        assert_eq!(a.iter().map(|a| a.windows[0].id).collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
+    fn an_app_windows_cannot_start_is_pinned_by_its_program() {
+        let w = Window { app: r"shell:AppsFolder\Nobody.Knows".into(), name: "Tool".into(), opens: r"D:\Tool\tool.exe".into(), ..win(1, r"D:\Tool\tool.exe") };
+        let mut d = crate::config::Dock::default();
+        let open = [w];
+        d.toggle_pin(&d.buttons(&[], &open)[0]);
+        assert_eq!((d.pins[0].name.as_str(), d.pins[0].shortcut.as_str()), ("Tool", r"D:\Tool\tool.exe"));
+        let b = d.buttons(&[], &open);
+        assert_eq!((b.len(), b[0].windows.len(), b[0].icon_of.as_str()), (1, 1, r"D:\Tool\tool.exe"));
     }
 
     #[test]

@@ -14,10 +14,12 @@ use crate::taskbar::{PKEY_APP_USER_MODEL_ID, shell_string};
 #[path = "icon_variant.rs"]
 mod variant;
 
+/// The id of the app a shortcut opens, where its program doesn't tell: Store
+/// apps, and web pages as apps.
 pub(crate) fn item_id(item: &IShellItem) -> Option<String> {
     let item: IShellItem2 = item.cast().ok()?;
     // SAFETY: GetString hands the caller a COM allocation.
-    unsafe { shell_string(item.GetString(&PKEY_APP_USER_MODEL_ID).ok()?) }.filter(|s| s.contains('!'))
+    unsafe { shell_string(item.GetString(&PKEY_APP_USER_MODEL_ID).ok()?) }.filter(|s| s.contains('!') || s.contains("_crx_"))
 }
 
 /// Look only in the current user's installed packages. Include resource
