@@ -53,6 +53,8 @@ const ABOVE: f32 = 40.0;
 /// Between the buttons and the body's edge.
 const PAD: f32 = 5.0;
 const SPACING: f32 = 6.0;
+/// Between a name and the ends of its tag.
+const TAG_PAD: f32 = 12.0;
 /// How much the dock's own buttons grow: they stay on the body.
 const OWN_MOST: f32 = 0.2;
 /// The signs in the quick settings' button.
@@ -946,7 +948,7 @@ impl Dock {
                 Slot::Icon(i) => m.corner[i].name.clone(),
                 Slot::Line => String::new(),
             };
-            let tw = ((name.chars().count() + more.chars().count()) as f32 * 7.0 + 26.0).min(204.0);
+            let tw = (reach(&name) + reach(&more) + 2.0 * TAG_PAD).clamp(34.0, 204.0);
             let py = (b.cy() - 12.0).clamp(4.0, canvas.1 - 28.0);
             let tag = match edge {
                 DockEdge::Bottom => RectF::new((b.cx() - tw / 2.0).clamp(4.0, canvas.0 - tw - 4.0), b.y - 30.0, tw, 24.0),
@@ -976,7 +978,7 @@ impl Dock {
         let k = if before.is_empty() { 1.0 } else { k };
         for (words, seen) in [(before, 1.0 - 2.0 * k), (format!("{name}{more}"), 2.0 * k - 1.0)] {
             if seen > 0.01 {
-                s.text(words, tag, style, t.ink.fade(shown * seen));
+                s.text(words, RectF { x: tag.x + TAG_PAD - 1.0, w: (tag.w - 2.0 * TAG_PAD + 2.0).max(0.0), ..tag }, style, t.ink.fade(shown * seen));
             }
         }
     }
@@ -1362,6 +1364,21 @@ impl Dock {
     pub fn over_button(&self) -> bool {
         self.pointer.is_some_and(|(x, y)| self.cards.hit(x, y).is_some() || self.hits.iter().any(|(r, _)| r.contains(x, y)))
     }
+}
+
+/// About how far words of a tag reach; rather too far than cut off.
+fn reach(words: &str) -> f32 {
+    words
+        .chars()
+        .map(|c| match c {
+            'i' | 'j' | 'l' | 'ı' | 'I' | 'İ' | ' ' | '.' | ',' | ':' | '\'' | '|' | '!' => 3.8,
+            'f' | 'r' | 't' | '-' | '(' | ')' | '·' => 5.2,
+            'm' | 'w' | 'M' | 'W' | '%' | '@' => 11.4,
+            c if c as u32 >= 0x2E80 => 12.5,
+            c if c.is_uppercase() => 8.8,
+            _ => 7.2,
+        })
+        .sum()
 }
 
 #[cfg(test)]

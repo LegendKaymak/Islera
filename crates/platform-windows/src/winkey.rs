@@ -5,10 +5,11 @@
 //! Windows and Explorer hold these; none can be registered. So a hook looks at
 //! the keys, on a thread of its own, since every key waits for it. It keeps
 //! nothing of them and lets all others through. Instead of one of ours it
-//! presses a key no keyboard has any more (F20 to F24), which is registered
+//! presses a key no keyboard has any more (F13 to F24), which is registered
 //! with `window::set_dock_keys`: that way Windows lets our window have the
 //! keyboard, and has seen the Windows key together with another, which keeps its
-//! own Start away.
+//! own Start away. Where no such key is to be had, it presses one that means
+//! nothing and tells the window itself.
 //!
 //! It is only there while the dock is, and never while a game or anything else
 //! has the whole screen.
@@ -22,12 +23,14 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_A, VK_CONTROL, VK_ESCAPE,
-    VK_F20, VK_F21, VK_F22, VK_F24, VK_LWIN, VK_MENU, VK_N, VK_RWIN, VK_S, VK_SHIFT,
+    VK_LWIN, VK_MENU, VK_N, VK_RWIN, VK_S, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowsHookExW,
     UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_QUIT,
 };
+
+use crate::window::DockKeys;
 
 /// On what we press ourselves: the hook lets it through.
 pub(crate) const OURS: usize = 0x15_1E7A;
@@ -49,21 +52,43 @@ impl Wanted {
     }
 }
 
+/// What is opened, in the order of the window's keys for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opens {
+    /// By the Windows key.
+    Start,
+    /// By Ctrl+Esc.
+    StartToo,
+    Search,
+    Notices,
+    Quick,
+}
+
+/// No keyboard has it and nothing listens to it.
+const NOTHING: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
+
+/// Presses it: Windows counts it as input of ours.
+pub(crate) fn nothing() {
+    press(&[(NOTHING, false), (NOTHING, true)]);
+}
+
 /// What happens to a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fate {
     Through,
     /// Nobody gets it.
     Gone,
-    /// Nobody gets it, and this one is pressed instead.
-    Instead(VIRTUAL_KEY),
-    /// The Windows key was by itself: this is pressed before it is let go.
-    Alone(VIRTUAL_KEY),
+    /// Nobody gets it, and this is opened instead.
+    Instead(Opens),
+    /// The Windows key was by itself: this is opened before it is let go.
+    Alone(Opens),
 }
 
 #[derive(Default)]
 struct Keys {
     wanted: Wanted,
+    /// How the window is reached.
+    to: DockKeys,
     /// The Windows key that is down, since its last sign of life, and whether
     /// it still is by itself.
     win: Option<(VIRTUAL_KEY, u32, bool)>,
@@ -83,7 +108,7 @@ impl Keys {
         if k == VK_LWIN || k == VK_RWIN {
             if up {
                 let alone = self.win.take().is_some_and(|w| w.0 == k && w.2);
-                return if alone && self.wanted.start { Fate::Alone(VK_F24) } else { Fate::Through };
+                return if alone && self.wanted.start { Fate::Alone(Opens::Start) } else { Fate::Through };
             }
             self.win = match self.win {
                 Some((w, last, alone)) if w == k && time.wrapping_sub(last) < FORGOTTEN_MS => Some((k, time, alone)),
@@ -101,13 +126,13 @@ impl Keys {
                 w.2 = false;
                 match k {
                     _ if held != (false, false) => None,
-                    VK_S if self.wanted.search => Some(VK_F20),
-                    VK_N if self.wanted.panels => Some(VK_F21),
-                    VK_A if self.wanted.panels => Some(VK_F22),
+                    VK_S if self.wanted.search => Some(Opens::Search),
+                    VK_N if self.wanted.panels => Some(Opens::Notices),
+                    VK_A if self.wanted.panels => Some(Opens::Quick),
                     _ => None,
                 }
             }
-            (None, (true, false)) if k == VK_ESCAPE && self.wanted.start => Some(VK_F24),
+            (None, (true, false)) if k == VK_ESCAPE && self.wanted.start => Some(Opens::StartToo),
             _ => None,
         };
         match instead {
@@ -149,16 +174,24 @@ unsafe extern "system" fn hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             // SAFETY: a plain query.
             let down = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(i32::from(k.0)) } < 0;
             let (k, up) = (VIRTUAL_KEY(e.vkCode as u16), e.flags.0 & LLKHF_UP.0 != 0);
-            let fate = KEYS.with_borrow_mut(|s| s.key(k, up, e.time, (down(VK_CONTROL), down(VK_SHIFT) || down(VK_MENU))));
+            let (fate, to) = KEYS.with_borrow_mut(|s| (s.key(k, up, e.time, (down(VK_CONTROL), down(VK_SHIFT) || down(VK_MENU))), s.to));
             match fate {
                 Fate::Through => {}
                 Fate::Gone => return LRESULT(1),
                 Fate::Instead(i) => {
-                    press(&[(i, false), (i, true)]);
+                    let key = to.of(i as usize).unwrap_or(NOTHING);
+                    press(&[(key, false), (key, true)]);
+                    if key == NOTHING {
+                        to.tell(i as usize);
+                    }
                     return LRESULT(1);
                 }
                 Fate::Alone(i) => {
-                    press(&[(i, false), (i, true), (k, true)]);
+                    let key = to.of(i as usize).unwrap_or(NOTHING);
+                    press(&[(key, false), (key, true), (k, true)]);
+                    if key == NOTHING {
+                        to.tell(i as usize);
+                    }
                     return LRESULT(1);
                 }
             }
@@ -176,10 +209,10 @@ pub struct Watch {
 }
 
 impl Watch {
-    pub fn start(wanted: Wanted) -> Option<Watch> {
+    pub fn start(wanted: Wanted, to: DockKeys) -> Option<Watch> {
         let (tx, rx) = channel();
         let run = move || {
-            KEYS.set(Keys { wanted, ..Default::default() });
+            KEYS.set(Keys { wanted, to, ..Default::default() });
             let mut m = MSG::default();
             // SAFETY: plain calls on this thread; the hook is taken out here too.
             unsafe {
@@ -237,7 +270,7 @@ mod tests {
         for t in [0, 500, 530] {
             assert_eq!(k.key(VK_LWIN, false, t, NONE), Fate::Through);
         }
-        assert_eq!(k.key(VK_LWIN, true, 560, NONE), Fate::Alone(VK_F24));
+        assert_eq!(k.key(VK_LWIN, true, 560, NONE), Fate::Alone(Opens::Start));
         k.wanted.start = false;
         k.key(VK_LWIN, false, 900, NONE);
         assert_eq!(k.key(VK_LWIN, true, 950, NONE), Fate::Through);
@@ -264,7 +297,7 @@ mod tests {
 
     #[test]
     fn with_a_letter_it_opens_what_the_dock_has() {
-        for (letter, i) in [(VK_S, VK_F20), (VK_N, VK_F21), (VK_A, VK_F22)] {
+        for (letter, i) in [(VK_S, Opens::Search), (VK_N, Opens::Notices), (VK_A, Opens::Quick)] {
             let mut k = keys();
             k.key(VK_LWIN, false, 0, NONE);
             assert_eq!(k.key(letter, false, 10, NONE), Fate::Instead(i));
@@ -277,7 +310,7 @@ mod tests {
             assert_eq!(k.key(letter, false, 710, NONE), Fate::Through);
         }
         let mut k = keys();
-        assert_eq!(k.key(VK_ESCAPE, false, 0, (true, false)), Fate::Instead(VK_F24));
+        assert_eq!(k.key(VK_ESCAPE, false, 0, (true, false)), Fate::Instead(Opens::StartToo));
         assert_eq!(k.key(VK_ESCAPE, true, 10, (true, false)), Fate::Gone);
     }
 
@@ -287,6 +320,6 @@ mod tests {
         k.key(VK_LWIN, false, 0, NONE);
         k.key(VIRTUAL_KEY(b'L'.into()), false, 10, NONE);
         k.key(VK_LWIN, false, 60_000, NONE);
-        assert_eq!(k.key(VK_LWIN, true, 60_050, NONE), Fate::Alone(VK_F24));
+        assert_eq!(k.key(VK_LWIN, true, 60_050, NONE), Fate::Alone(Opens::Start));
     }
 }

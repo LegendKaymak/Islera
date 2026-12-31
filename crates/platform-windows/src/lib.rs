@@ -113,15 +113,16 @@ pub enum News {
     Switches(hdx_core::panel::Switches),
     /// What programs have told; `None` where Windows doesn't let us read it.
     Notices(Option<Vec<hdx_core::panel::Notice>>),
-    /// For the dock: Windows' pins when asked for, and the open windows.
-    Dock(Option<Vec<hdx_core::dock::Pin>>, Vec<hdx_core::dock::Window>),
+    /// For the dock: Windows' pins when asked for, the open windows, and the
+    /// names that were looked for, by what they open.
+    Dock(Option<Vec<hdx_core::dock::Pin>>, Vec<hdx_core::dock::Window>, Vec<(String, String)>),
     /// A dock button's picture, by what it shows.
     DockPicture(String, hdx_renderer::Picture),
     NoDockPicture(String),
 }
 
 /// A window, as a value other threads may hold.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Handle(pub(crate) isize);
 
 impl Handle {

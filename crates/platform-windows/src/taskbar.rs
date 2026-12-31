@@ -38,7 +38,7 @@ use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::Shell::{
     ABE_BOTTOM, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, ABS_AUTOHIDE, APPBARDATA, IShellItem, IShellLinkW, KF_FLAG_DEFAULT, SHAppBarMessage,
-    SHCreateItemFromIDList, SHGetKnownFolderPath, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY, ShellLink,
+    SHCreateItemFromIDList, SHCreateItemFromParsingName, SHGetKnownFolderPath, SIGDN_DESKTOPABSOLUTEPARSING, SIGDN_NORMALDISPLAY, ShellLink,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_SHOW, EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GetForegroundWindow, GetPropW, GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowRect,
@@ -141,6 +141,7 @@ struct Owner {
     pid: u32,
     program: String,
     app: String,
+    name: String,
 }
 
 fn owner(h: HWND) -> Owner {
@@ -165,7 +166,7 @@ fn owner(h: HWND) -> Owner {
         }
         first = *since;
     }
-    let mut o = Owner { pid, program: program_of(pid).unwrap_or_default(), app: String::new() };
+    let mut o = Owner { pid, program: program_of(pid).unwrap_or_default(), app: String::new(), name: String::new() };
     if o.program.to_lowercase().ends_with("\\applicationframehost.exe")
         // SAFETY: a plain query.
         && let Ok(core) = unsafe { FindWindowExW(Some(h), None, w!("Windows.UI.Core.CoreWindow"), None) }
@@ -178,18 +179,90 @@ fn owner(h: HWND) -> Owner {
         }
     }
     o.app = window_app(h).or_else(|| process_app(o.pid)).map(|id| format!("{APPS}{id}")).unwrap_or_default();
+    o.name = name_of(&o.app, &o.program);
     // SAFETY: a plain query. Windows that are gone needn't be known.
     known.retain(|h, _| unsafe { IsWindow(Some(HWND(*h as *mut _))) }.as_bool());
     known.insert(id, (pid, o.clone(), first, Instant::now()));
     o
 }
 
+/// What Windows calls the app `target` opens: as the Applications folder has
+/// it, or as the program says of itself. Empty when neither knows.
+fn known_name(target: &str) -> String {
+    /// The shell takes its time, and names hardly ever change.
+    static KNOWN: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+    if let Some(n) = KNOWN.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().get(target) {
+        return n.clone();
+    }
+    let name = if target.starts_with(APPS) { app_name(target) } else { description(target) }.unwrap_or_default();
+    KNOWN.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(target.to_string(), name.clone());
+    name
+}
+
+fn app_name(target: &str) -> Option<String> {
+    // SAFETY: COM calls on a name that may be nobody's, which only fails them.
+    let name = unsafe {
+        let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(target), None).ok()?;
+        shell_string(item.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?)?
+    };
+    let id = &target[APPS.len()..];
+    // Some have no more of a name there than their id.
+    (!name.trim().is_empty() && !name.eq_ignore_ascii_case(id)).then(|| name.trim().to_string())
+}
+
+/// What a program's file says it is, as Windows' taskbar has it.
+fn description(program: &str) -> Option<String> {
+    use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+    let path = HSTRING::from(program);
+    let mut at = std::ptr::null_mut();
+    let mut n = 0;
+    // SAFETY: the block is as large as said and outlives what points into it;
+    // lengths are those Windows gives with the pointers.
+    let name = unsafe {
+        let size = GetFileVersionInfoSizeW(&path, None);
+        if size == 0 {
+            return None;
+        }
+        let mut block = vec![0u8; size as usize];
+        GetFileVersionInfoW(&path, None, size, block.as_mut_ptr().cast()).ok()?;
+        let block = block.as_ptr().cast();
+        let mut of = Vec::new();
+        if VerQueryValueW(block, w!("\\VarFileInfo\\Translation"), &mut at, &mut n).as_bool() && n >= 4 && !at.is_null() {
+            let (lang, page) = (at.cast::<u16>().read_unaligned(), at.cast::<u16>().add(1).read_unaligned());
+            of.push(format!("{lang:04x}{page:04x}"));
+        }
+        of.extend(["040904b0".to_string(), "040904e4".to_string()]);
+        of.iter().find_map(|t| {
+            let key = HSTRING::from(format!("\\StringFileInfo\\{t}\\FileDescription"));
+            let ok = VerQueryValueW(block, &key, &mut at, &mut n).as_bool() && n > 0 && !at.is_null();
+            let s = ok.then(|| String::from_utf16_lossy(std::slice::from_raw_parts(at.cast::<u16>(), n as usize)))?;
+            let s = s.split('\0').next().unwrap_or_default().trim().to_string();
+            (!s.is_empty()).then_some(s)
+        })?
+    };
+    // A whole sentence is no name, nor is that of the frame it was built with.
+    (name.chars().count() <= 48 && !["electron", "setup/uninstall"].contains(&name.to_lowercase().as_str())).then_some(name)
+}
+
+fn name_of(app: &str, program: &str) -> String {
+    let host = program.to_lowercase().ends_with("\\applicationframehost.exe");
+    let own = if app.is_empty() { String::new() } else { known_name(app) };
+    // A web page as an app runs in the browser, and isn't called like it.
+    if !own.is_empty() || host || program.is_empty() || app.contains("_crx_") { own } else { known_name(program) }
+}
+
+/// The name for a pin that has none.
+fn pin_name(target: &str) -> String {
+    let n = known_name(target);
+    if n.is_empty() { hdx_core::dock::plain_name(target).to_string() } else { n }
+}
+
 /// The window as the dock sees it.
 fn describe(h: HWND) -> Window {
-    let Owner { program, app, .. } = owner(h);
+    let Owner { program, app, name, .. } = owner(h);
     // SAFETY: a plain query.
     let minimized = unsafe { IsIconic(h).as_bool() };
-    Window { id: h.0 as usize as u64, title: title_of(h), program, app, minimized }
+    Window { id: h.0 as usize as u64, title: title_of(h), program, app, name, minimized }
 }
 
 /// Every window that would have a taskbar button now, front first.
@@ -356,15 +429,16 @@ pub fn pins_now() -> Vec<Pin> {
     pins
 }
 
-/// Looks at the windows (and the pins, with `pins`) on another thread;
-/// they come as `News::Dock`.
-pub fn look(post: Post, pins: bool) {
+/// Looks at the windows (and the pins, with `pins`) on another thread, and
+/// for the names of `unnamed`; they come as `News::Dock`.
+pub fn look(post: Post, pins: bool, unnamed: Vec<String>) {
     spawn("dock", move || {
         let began = Instant::now();
         let p = pins.then(pins_now);
         let open = windows_now();
         log::count(log::Work::Windows, began.elapsed());
-        post.send(News::Dock(p, open));
+        let names = unnamed.into_iter().map(|t| (pin_name(&t), t)).map(|(n, t)| (t, n)).collect();
+        post.send(News::Dock(p, open, names));
     });
 }
 

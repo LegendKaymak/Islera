@@ -619,7 +619,7 @@ impl DockPart {
     }
 
     /// Asks for what is due.
-    pub fn tick(&mut self, now: u64, post: &Post) {
+    pub fn tick(&mut self, cfg: &Config, now: u64, post: &Post) {
         if !self.looking && now >= self.look_at.0 {
             let pins = now >= self.look_at.1;
             self.looking = true;
@@ -627,7 +627,7 @@ impl DockPart {
             if pins {
                 self.look_at.1 = now + LOOK_MS.1;
             }
-            taskbar::look(post.clone(), pins);
+            taskbar::look(post.clone(), pins, if pins { cfg.dock.unnamed() } else { Vec::new() });
         }
     }
 

@@ -58,6 +58,8 @@ pub struct Window {
     /// `shell:AppsFolder\<app id>` when the window or its process names
     /// its app (Store apps, and programs such as File Explorer); else empty.
     pub app: String,
+    /// What the app is called; empty when it doesn't say.
+    pub name: String,
     pub minimized: bool,
 }
 
@@ -85,6 +87,41 @@ fn same(a: &str, b: &str) -> bool {
 fn stem(path: &str) -> &str {
     let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
     file.rsplit_once('.').map_or(file, |(s, _)| s)
+}
+
+/// What a pin was called when nothing but its target was known: for an app
+/// that may be no name at all, as `Helium.OKVN2SQU2AAZMVBXOM4D6TJ7KE`.
+fn raw_name(target: &str) -> &str {
+    if is_app(target) { target.rsplit(['!', '\\']).next().unwrap_or(target) } else { stem(target) }
+}
+
+fn is_app(target: &str) -> bool {
+    target.get(..APPS.len()).is_some_and(|h| h.eq_ignore_ascii_case(APPS))
+}
+const APPS: &str = "shell:AppsFolder\\";
+
+/// The part of a target one can read, for when Windows knows no name:
+/// `Helium.OKVN2SQU2AAZMVBXOM4D6TJ7KE` → `Helium`,
+/// `Microsoft.WindowsCalculator_8wekyb3d8bbwe!App` → `WindowsCalculator`.
+pub fn plain_name(target: &str) -> &str {
+    if !is_app(target) {
+        return stem(target);
+    }
+    let id = &target[APPS.len()..];
+    // Desktop programs in the Applications folder go by their path.
+    if id.contains('\\') {
+        return stem(id);
+    }
+    let id = match id.split_once('!') {
+        Some((family, _)) => family.rsplit_once('_').map_or(family, |f| f.0),
+        None => id,
+    };
+    let made_up = |s: &str| {
+        let digits = s.chars().filter(char::is_ascii_digit).count();
+        s.len() >= 12 && digits > 0 && s.chars().all(|c| c.is_ascii_alphanumeric()) && (digits * 4 >= s.len() || !s.chars().any(|c| c.is_ascii_lowercase()))
+    };
+    let mut parts = id.split('.').rev().filter(|p| !p.is_empty());
+    parts.find(|p| !made_up(p) && !p.chars().all(|c| c.is_ascii_digit())).unwrap_or(id)
 }
 
 /// The window's own app key: Store apps all run in one host, so each of
@@ -124,7 +161,13 @@ pub fn apps(pins: &[Pin], windows: &[Window], show_running: bool) -> Vec<App> {
         match out.iter_mut().find(|a| a.key == key) {
             Some(a) => a.windows.push(w.clone()),
             None => out.push(App {
-                name: if key.starts_with("window:") || !w.app.is_empty() || w.program.is_empty() { w.title.clone() } else { stem(&w.program).to_string() },
+                name: if !w.name.is_empty() {
+                    w.name.clone()
+                } else if key.starts_with("window:") || !w.app.is_empty() || w.program.is_empty() {
+                    w.title.clone()
+                } else {
+                    stem(&w.program).to_string()
+                },
                 key,
                 shortcut: None,
                 icon_of: if w.app.is_empty() { w.program.clone() } else { w.app.clone() },
@@ -179,9 +222,28 @@ impl crate::config::Dock {
         } else {
             self.unpinned.retain(|k| *k != key);
             // Never persist the title of a document as the application name.
-            let name = if target.to_ascii_lowercase().starts_with("shell:appsfolder") { target.rsplit(['!', '\\']).next().unwrap_or(target) } else { stem(target) };
+            let name = app.windows.iter().map(|w| w.name.as_str()).find(|n| !n.is_empty()).unwrap_or_else(|| plain_name(target));
             self.pins.push(Pin { name: name.to_owned(), program: target.into(), shortcut: target.into() });
         }
+    }
+
+    /// The pins of its own that have no real name yet, by what they open.
+    pub fn unnamed(&self) -> Vec<String> {
+        self.pins.iter().filter(|p| p.name.is_empty() || p.name == raw_name(&p.shortcut)).map(|p| p.shortcut.clone()).collect()
+    }
+
+    /// Gives them the names that were found. True when one is new.
+    pub fn name_pins(&mut self, names: &[(String, String)]) -> bool {
+        let mut new = false;
+        for p in &mut self.pins {
+            if (p.name.is_empty() || p.name == raw_name(&p.shortcut))
+                && let Some((_, n)) = names.iter().find(|(t, n)| *t == p.shortcut && !n.is_empty() && *n != p.name)
+            {
+                p.name.clone_from(n);
+                new = true;
+            }
+        }
+        new
     }
 
     /// Pins a program that is known by name, or takes it away again.
@@ -313,6 +375,35 @@ mod tests {
         d.toggle_pin(&next[0]);
         assert!(d.buttons(&sys, &[]).is_empty());
         assert!(!d.buttons(&sys, &open)[0].pinned);
+    }
+
+    #[test]
+    fn an_app_goes_by_its_name_and_never_by_its_id() {
+        const ID: &str = r"shell:AppsFolder\Helium.OKVN2SQU2AAZMVBXOM4D6TJ7KE";
+        for (target, name) in [
+            (ID, "Helium"),
+            (r"shell:AppsFolder\Chrome", "Chrome"),
+            (r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "WindowsCalculator"),
+            (r"shell:AppsFolder\com.squirrel.Discord.Discord", "Discord"),
+            (r"shell:AppsFolder\308046B0AF4A39CB", "308046B0AF4A39CB"),
+            (r"shell:AppsFolder\{6D809377-6AF0-444B-8957-A3773F02200E}\Git\git-bash.exe", "git-bash"),
+            (r"C:\Apps\Notes.exe", "Notes"),
+        ] {
+            assert_eq!(plain_name(target), name);
+        }
+        let w = Window { app: ID.into(), title: "New Tab - Helium".into(), name: "Helium".into(), ..win(1, r"C:\Helium\chrome.exe") };
+        let open = [w];
+        assert_eq!(apps(&[], &open, true)[0].name, "Helium");
+        let mut d = crate::config::Dock::default();
+        d.toggle_pin(&apps(&[], &open, true)[0]);
+        assert_eq!(d.pins[0].name, "Helium");
+        assert!(d.unnamed().is_empty());
+        // One an older version has pinned.
+        d.pins[0].name = "Helium.OKVN2SQU2AAZMVBXOM4D6TJ7KE".into();
+        assert_eq!(d.unnamed(), [ID]);
+        assert!(d.name_pins(&[(ID.into(), "Helium".into())]));
+        assert_eq!(d.pins[0].name, "Helium");
+        assert!(!d.name_pins(&[(ID.into(), "Other".into())]), "it has one now");
     }
 
     #[test]

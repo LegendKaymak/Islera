@@ -192,10 +192,10 @@ struct App {
     /// The keyboard's volume keys are ours, so that only the island shows
     /// the volume; `None` when another program has them.
     volume_keys: Option<bool>,
-    /// The keys the dock has taken from Windows; `keys_taken` once another
+    /// The keys the dock has taken from Windows; `no_hook` once another
     /// program was found to have what they need.
     dock_keys: Option<winkey::Watch>,
-    keys_taken: bool,
+    no_hook: bool,
     /// Wallpapers that were sent for before a click.
     walls_ahead: HashSet<String>,
     /// Liquid glass over something dark, and over something bright: the dock
@@ -490,7 +490,7 @@ impl App {
             shell: corner::shell(),
             volume_keys: Some(false),
             dock_keys: None,
-            keys_taken: false,
+            no_hook: false,
             walls_ahead: HashSet::new(),
             themes: [resolve(&cfg.appearance, &found); 2],
             bends: false,
@@ -1106,7 +1106,7 @@ impl App {
     /// open. Never over a game or anything else that has the whole screen: what
     /// guards a game looks at who listens to keys.
     fn share_dock_keys(&mut self) {
-        let free = self.dock.is_some() && !self.keys_taken && !self.dock_full && !self.alone && !self.playing && !self.dark.0 && !self.dark.1;
+        let free = self.dock.is_some() && !self.no_hook && !self.dock_full && !self.alone && !self.playing && !self.dark.0 && !self.dark.1;
         let d = &self.cfg.dock;
         let wanted = if free {
             winkey::Wanted { start: d.own_start, search: d.own_start && self.cfg.island.enabled && self.cfg.island.tabs.contains(&Tab::Search), panels: d.own_panels && d.status }
@@ -1117,15 +1117,14 @@ impl App {
             return;
         }
         self.dock_keys = None;
-        if !window::set_dock_keys(self.windows.felt, wanted.any()) {
-            log::write("the Windows key stays with Windows: another program has the keys for it");
-            self.keys_taken = true;
-            return;
+        if !wanted.any() {
+            return window::drop_dock_keys(self.windows.felt);
         }
-        if wanted.any() {
-            self.dock_keys = winkey::Watch::start(wanted);
-            self.keys_taken = self.dock_keys.is_none();
-        }
+        let keys = window::set_dock_keys(self.windows.felt);
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| log::write(&format!("the dock's keys: {} of 5 by a spare key", keys.held())));
+        self.dock_keys = winkey::Watch::start(wanted, keys);
+        self.no_hook = self.dock_keys.is_none();
     }
 
     fn dock_key(&mut self, k: DockKey) {
@@ -2165,7 +2164,12 @@ impl App {
                 }
             }
             News::Walls(n) => self.heard_walls(n),
-            News::Dock(pins, open) => {
+            News::Dock(pins, open, names) => {
+                if !names.is_empty() && self.cfg.dock.clone().name_pins(&names) {
+                    self.change(|c| {
+                        c.dock.name_pins(&names);
+                    });
+                }
                 if let Some(d) = &mut self.dock {
                     d.heard(pins, open, &self.cfg, &self.post, &mut self.images);
                 }
@@ -2704,7 +2708,7 @@ impl App {
             }
             // Nobody sees which windows are open while something covers it.
             if awake && !self.dock_full {
-                d.tick(now, &self.post);
+                d.tick(&self.cfg, now, &self.post);
             }
         }
         if self.programs_at.is_some_and(|at| now >= at) {
