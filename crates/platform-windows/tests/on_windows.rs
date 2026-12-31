@@ -414,25 +414,20 @@ fn the_windows_key_goes_to_the_dock_and_comes_back() {
         all
     };
     let held = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(i32::from(k.0)) } < 0;
-    // With keys of their own, and where every spare key is somebody else's.
-    for keys in [window::set_dock_keys(windows.felt), window::DockKeys::without(windows.felt)] {
-        eprintln!("{keys:?}");
-        let watch = Watch::start(Wanted { start: true, search: true, panels: true }, keys).expect("the hook");
-        press(&[(VK_LWIN, false), (VK_LWIN, true)]);
-        assert_eq!(heard(), [DockKey::Start]);
-        assert!(!held(VK_LWIN), "it is let go");
-        for (letter, k) in [(VK_A, DockKey::Quick), (VK_N, DockKey::Notices), (VK_S, DockKey::Search)] {
-            press(&[(VK_LWIN, false), (letter, false), (letter, true), (VK_LWIN, true)]);
-            assert_eq!(heard(), [k]);
-            assert!(!held(VK_LWIN) && !held(letter));
-        }
-        press(&[(VK_CONTROL, false), (VK_ESCAPE, false), (VK_ESCAPE, true), (VK_CONTROL, true)]);
-        assert_eq!(heard(), [DockKey::Start]);
-        press(&[(VK_LWIN, false), (VK_E, false), (VK_E, true), (VK_LWIN, true)]);
-        assert_eq!(heard(), [], "others stay with Windows");
-        drop(watch);
-        press(&[(VK_LWIN, false), (VK_LWIN, true)]);
-        assert_eq!(heard(), [], "given back");
+    let watch = Watch::start(Wanted { start: true, search: true, panels: true }, windows.felt).expect("the hook");
+    press(&[(VK_LWIN, false), (VK_LWIN, true)]);
+    assert_eq!(heard(), [DockKey::Start]);
+    assert!(!held(VK_LWIN), "it is let go");
+    for (letter, k) in [(VK_A, DockKey::Quick), (VK_N, DockKey::Notices), (VK_S, DockKey::Search)] {
+        press(&[(VK_LWIN, false), (letter, false), (letter, true), (VK_LWIN, true)]);
+        assert_eq!(heard(), [k]);
+        assert!(!held(VK_LWIN) && !held(letter));
     }
-    window::drop_dock_keys(windows.felt);
+    press(&[(VK_CONTROL, false), (VK_ESCAPE, false), (VK_ESCAPE, true), (VK_CONTROL, true)]);
+    assert_eq!(heard(), [DockKey::Start]);
+    press(&[(VK_LWIN, false), (VK_E, false), (VK_E, true), (VK_LWIN, true)]);
+    assert_eq!(heard(), [], "others stay with Windows");
+    drop(watch);
+    press(&[(VK_LWIN, false), (VK_LWIN, true)]);
+    assert_eq!(heard(), [], "given back");
 }

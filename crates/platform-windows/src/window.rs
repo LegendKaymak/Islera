@@ -29,9 +29,9 @@ use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWi
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_WIN, RegisterHotKey, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-    UnregisterHotKey, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F13, VK_F14, VK_F15, VK_F16, VK_F17, VK_F18, VK_F19, VK_F20, VK_F21,
-    VK_F22, VK_F23, VK_F24, VK_HOME, VK_LEFT, VK_MENU, VK_NUMLOCK, VK_RETURN, VK_RIGHT, VK_SCROLL, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
+    GetKeyState, HOT_KEY_MODIFIERS, INPUT, INPUT_MOUSE, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, ReleaseCapture, SendInput, SetCapture, TME_LEAVE, TRACKMOUSEEVENT,
+    TrackMouseEvent, UnregisterHotKey, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_MENU, VK_NUMLOCK, VK_RETURN,
+    VK_RIGHT, VK_SCROLL, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
 };
 use windows::Win32::UI::Input::{
     GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEKEYBOARD, RegisterRawInputDevices,
@@ -60,18 +60,13 @@ pub const WM_APP_SHOW: u32 = WM_APP + 2;
 pub(crate) const WM_APP_TRAY: u32 = WM_APP + 3;
 /// The shell asks the dock to check its reserved strip.
 pub(crate) const WM_APP_APPBAR: u32 = WM_APP + 4;
+/// One of the keys the dock has taken from Windows was pressed.
+const WM_APP_DOCK_KEY: u32 = WM_APP + 9;
 /// A window that flashes, as the shell is told of it.
 const FLASHES: u32 = HSHELL_REDRAW | HSHELL_HIGHBIT;
 const HOTKEY: i32 = 1;
 const STRIP_KEY: i32 = 2;
 const MIC_KEY: i32 = 3;
-/// What `winkey` hands on instead of the keys the dock takes from Windows, and
-/// what is held with them; in the order of `winkey::Opens`.
-const DOCK_KEYS: [(i32, HOT_KEY_MODIFIERS, DockKey); 5] =
-    [(7, MOD_WIN, DockKey::Start), (8, MOD_CONTROL, DockKey::Start), (9, MOD_WIN, DockKey::Search), (10, MOD_WIN, DockKey::Notices), (11, MOD_WIN, DockKey::Quick)];
-/// Keys no keyboard has any more, for these. Windows and drivers hold some of
-/// them, not the same ones everywhere.
-const SPARE: [VIRTUAL_KEY; 12] = [VK_F24, VK_F20, VK_F19, VK_F18, VK_F17, VK_F16, VK_F15, VK_F14, VK_F13, VK_F23, VK_F22, VK_F21];
 /// Louder, quieter, mute.
 const VOLUME_KEYS: [(i32, VIRTUAL_KEY, VolumeKey); 3] = [(4, VK_VOLUME_UP, VolumeKey::Up), (5, VK_VOLUME_DOWN, VolumeKey::Down), (6, VK_VOLUME_MUTE, VolumeKey::Mute)];
 
@@ -370,11 +365,15 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 match wp.0 as i32 {
                     STRIP_KEY => Event::StripKey,
                     MIC_KEY => Event::MicKey,
-                    k if let Some(d) = DOCK_KEYS.iter().find(|d| d.0 == k) => Event::Dock(d.2),
                     k if VOLUME_KEYS.iter().any(|v| v.0 == k) => Event::Volume(VOLUME_KEYS[(k - VOLUME_KEYS[0].0) as usize].2),
                     _ => Event::Hotkey,
                 },
             ),
+            WM_APP_DOCK_KEY => {
+                if let Some(k) = [DockKey::Start, DockKey::Search, DockKey::Quick, DockKey::Notices].into_iter().find(|k| *k as usize == wp.0) {
+                    note(h, Event::Dock(k));
+                }
+            }
             WM_DISPLAYCHANGE => note(h, Event::Displays),
             WM_DPICHANGED => {
                 // Only the settings window takes the place Windows suggests;
@@ -626,10 +625,14 @@ impl IslandWindows {
         // SAFETY: plain calls.
         unsafe {
             let before = GetForegroundWindow();
-            if !SetForegroundWindow(self.felt.hwnd()).as_bool() {
-                // Only who had the last input may: a key that does nothing.
-                crate::winkey::nothing();
-                let _ = SetForegroundWindow(self.felt.hwnd());
+            let ours = self.felt.hwnd();
+            if !SetForegroundWindow(ours).as_bool() || GetForegroundWindow() != ours {
+                // Only who had the last input may: a movement by nothing.
+                let _ = SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
+                if !SetForegroundWindow(ours).as_bool() {
+                    // Start or Search holds the front; this gets past it.
+                    SwitchToThisWindow(ours, true);
+                }
             }
             before.into()
         }
@@ -841,54 +844,10 @@ pub fn set_volume_keys(h: Handle, on: bool) -> bool {
     }
 }
 
-/// How `winkey` reaches the dock: for each thing it opens the key to press,
-/// or none where every spare key belongs to somebody else. The window is told
-/// directly then.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DockKeys {
-    to: Handle,
-    keys: [Option<VIRTUAL_KEY>; DOCK_KEYS.len()],
-}
-
-impl DockKeys {
-    /// None with a key of its own.
-    pub fn without(to: Handle) -> Self {
-        Self { to, ..Default::default() }
-    }
-
-    pub(crate) fn of(&self, i: usize) -> Option<VIRTUAL_KEY> {
-        self.keys[i]
-    }
-
-    /// Says it to the window as the pressed key would.
-    pub(crate) fn tell(&self, i: usize) {
-        // SAFETY: a post without pointers; a window that is gone fails it.
-        let _ = unsafe { PostMessageW(Some(self.to.hwnd()), WM_HOTKEY, WPARAM(DOCK_KEYS[i].0 as usize), LPARAM(0)) };
-    }
-
-    /// How many have a key of their own.
-    pub fn held(&self) -> usize {
-        self.keys.iter().flatten().count()
-    }
-}
-
-/// Ready for what `winkey` presses.
-pub fn set_dock_keys(h: Handle) -> DockKeys {
-    drop_dock_keys(h);
-    let mut out = DockKeys { to: h, ..Default::default() };
-    for (i, (id, with, _)) in DOCK_KEYS.iter().enumerate() {
-        // SAFETY: our own window.
-        let free = |k: &VIRTUAL_KEY| unsafe { RegisterHotKey(Some(h.hwnd()), *id, *with | MOD_NOREPEAT, u32::from(k.0)) }.is_ok();
-        out.keys[i] = SPARE.into_iter().find(free);
-    }
-    out
-}
-
-pub fn drop_dock_keys(h: Handle) {
-    for (id, ..) in DOCK_KEYS {
-        // SAFETY: our own window; one that isn't held fails, no more.
-        let _ = unsafe { UnregisterHotKey(Some(h.hwnd()), id) };
-    }
+/// Tells the window of a key `winkey` has taken from Windows. From any thread.
+pub(crate) fn dock_key(to: Handle, k: DockKey) {
+    // SAFETY: a post without pointers; a window that is gone fails it.
+    let _ = unsafe { PostMessageW(Some(to.hwnd()), WM_APP_DOCK_KEY, WPARAM(k as usize), LPARAM(0)) };
 }
 
 /// Ctrl+Alt+H in every app. False when another program has it.

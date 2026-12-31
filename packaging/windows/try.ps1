@@ -31,6 +31,8 @@ public static class Desk {
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string name);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    public static bool Front(string cls) { return GetForegroundWindow() == FindWindowW(cls, null); }
     public static void Keys(params byte[] keys) {
         foreach (byte k in keys) keybd_event(k, 0, 0, UIntPtr.Zero);
         for (int i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero);
@@ -184,6 +186,7 @@ if (![Desk]::Shown("Islera.Panel")) { $wrong.Add("Notifications did not appear")
 # The keys that open what the dock has: Islera's comes, Windows' own doesn't.
 [Desk]::Keys($win); Start-Sleep 3; Picture 'key-start'
 if (![Desk]::Shown("Islera.Start")) { $wrong.Add("The Windows key did not open Islera's Start") }
+elseif (![Desk]::Front("Islera.StartPointer")) { $wrong.Add("Islera's Start has not got the keyboard") }
 [Desk]::Keys($win); Start-Sleep 2; Picture 'key-start-again'
 if ([Desk]::Shown("Islera.Start")) { $wrong.Add("The Windows key did not close Islera's Start") }
 foreach ($k in @{ n = 'A'; c = 0x41 }, @{ n = 'N'; c = 0x4E }) {

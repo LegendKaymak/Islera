@@ -1124,12 +1124,9 @@ impl App {
         }
         self.dock_keys = None;
         if !wanted.any() {
-            return window::drop_dock_keys(self.windows.felt);
+            return;
         }
-        let keys = window::set_dock_keys(self.windows.felt);
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| log::write(&format!("the dock's keys: {} of 5 by a spare key", keys.held())));
-        self.dock_keys = winkey::Watch::start(wanted, keys);
+        self.dock_keys = winkey::Watch::start(wanted, self.windows.felt);
         self.no_hook = self.dock_keys.is_none();
     }
 
