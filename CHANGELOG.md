@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.15.0 · 2027-01-01
+
+### Türkçe
+
+- Genel bakış sekmesi yenilendi. İşlemci, bellek, ekran kartı ve disk alt alta, temanın kendi renginde duruyor; biri %85'i geçince kırmızıya dönüyor.
+- Hava durumu seçilmemişken saat daha büyük, altında da bu haftanın günleri var.
+- Kurulum ve ayarlardaki önizlemelerde artık akşam denizinde küçük bir ada var. Cam temalar bu manzarayı gerçekten buğulu gösteriyor.
+- Yazılardaki orta noktalar kalktı, cümleler düz okunuyor.
+
+### English
+
+- The overview tab is new. Processor, memory, graphics card and drive stand one under the other in the theme's own colour; one that passes 85% turns red.
+- While no weather is chosen, the clock is larger and has the days of this week under it.
+- The previews in setup and settings show a small island in the evening sea. Glass themes show it frosted, as they do on the desktop.
+- No more middle dots between words.
+
 ## 2.14.0 · 2026-12-31
 
 ### Türkçe

@@ -57,6 +57,11 @@ impl Look<'_> {
         degrees(celsius, fahrenheit(self.cfg.weather.unit, &w.country))
     }
 
+    /// No weather, and none on its way: no place is known, or it failed.
+    pub(super) fn no_sky(&self) -> bool {
+        self.model.weather.is_none() && (self.cfg.weather.place.is_empty() || self.model.weather_said.is_some())
+    }
+
     /// The weather in the corner of the clock card `c`. Returns whether the
     /// card's lower half is taken by the place being typed.
     pub(super) fn weather_corner(&self, c: RectF, s: &mut Scene, hits: &mut Hits) -> bool {
@@ -69,6 +74,10 @@ impl Look<'_> {
             let here = RectF::new(c.x - 4.0, f.y - 33.0, c.w + 8.0, 27.0);
             self.button(here, Some(Icon::Place), self.tr.get("wx.use-here"), false, Action::PlaceHere, s, hits);
             return true;
+        }
+        // The button under the date asks for a place then.
+        if self.no_sky() {
+            return false;
         }
         let spot = RectF::new(c.right() - 58.0, c.y - 4.0, 62.0, 46.0);
         let heat = self.heat(spot);
@@ -143,7 +152,7 @@ impl Look<'_> {
         let words = match (&m.weather, m.weather_said) {
             (Some(w), _) => {
                 let place = if w.place.is_empty() { self.tr.get("wx.here") } else { &w.place };
-                let mut x = format!("{} · {place}", self.tr.get(w.words));
+                let mut x = format!("{}, {place}", self.tr.get(w.words));
                 if let Some(d) = w.days.first() {
                     x += &format!("\n↑ {}  ↓ {}", self.temperature(d.high, w), self.temperature(d.low, w));
                 }

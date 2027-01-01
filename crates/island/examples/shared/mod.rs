@@ -1,55 +1,19 @@
 //! What the pictures and the films are made of.
 
+use hdx_core::RectF;
 use hdx_core::theme::{Backdrop, Theme};
 use hdx_renderer::lens::Bead;
 use hdx_renderer::path::Shape;
 use hdx_renderer::preview::{Fonts, draw, frost, refract, rim_light};
 use hdx_renderer::{Images, Picture, Scene};
-use tiny_skia::{Color, FillRule, GradientStop, LinearGradient, Paint, PathBuilder, Pixmap, Point, Rect, SpreadMode, Transform};
+use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Transform};
 
 /// A desktop with something to bend and to frost.
 pub fn wallpaper(w: u32, h: u32) -> Pixmap {
     let mut m = Pixmap::new(w, h).unwrap();
-    let c = |v: u32| Color::from_rgba8((v >> 16) as u8, (v >> 8) as u8, v as u8, 255);
-    let grad = |a, b, x: f32, y: f32| {
-        LinearGradient::new(
-            Point::from_xy(0.0, 0.0),
-            Point::from_xy(x, y),
-            vec![GradientStop::new(0.0, c(a)), GradientStop::new(1.0, c(b))],
-            SpreadMode::Pad,
-            Transform::identity(),
-        )
-        .unwrap()
-    };
-    let (fw, fh) = (w as f32, h as f32);
-    let full = Rect::from_xywh(0.0, 0.0, fw, fh).unwrap();
-    m.fill_rect(full, &Paint { shader: grad(0x2C6E8F, 0xE8A07A, fw, fh), ..Default::default() }, Transform::identity(), None);
-    for (i, (col, y)) in [(0x1E4F6B, 0.45), (0x163B52, 0.62), (0x0F2A3C, 0.8)].into_iter().enumerate() {
-        let mut p = PathBuilder::new();
-        p.move_to(0.0, fh);
-        p.line_to(0.0, fh * y);
-        let s = i as f32 * 0.13;
-        p.cubic_to(fw * (0.2 + s), fh * (y - 0.35), fw * (0.35 + s), fh * (y + 0.25), fw * (0.6 + s * 0.5), fh * (y - 0.05));
-        p.cubic_to(fw * (0.8 + s * 0.3), fh * (y - 0.25), fw * 0.9, fh * (y + 0.1), fw, fh * (y - 0.08));
-        p.line_to(fw, fh);
-        p.close();
-        m.fill_path(
-            &p.finish().unwrap(),
-            &Paint { shader: tiny_skia::Shader::SolidColor(c(col)), anti_alias: true, ..Default::default() },
-            FillRule::Winding,
-            Transform::identity(),
-            None,
-        );
-    }
-    let mut p = PathBuilder::new();
-    p.push_circle(fw * 0.72, fh * 0.3, fh * 0.11);
-    m.fill_path(
-        &p.finish().unwrap(),
-        &Paint { shader: tiny_skia::Shader::SolidColor(c(0xFFE3B8)), anti_alias: true, ..Default::default() },
-        FillRule::Winding,
-        Transform::identity(),
-        None,
-    );
+    let mut s = Scene::default();
+    s.seaside(RectF::new(0.0, 0.0, w as f32, h as f32), 0.0);
+    draw(&s, &Images::default(), &Fonts::load(&[]).unwrap(), &mut m, 1.0);
     m
 }
 

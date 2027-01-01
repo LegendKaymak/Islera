@@ -178,7 +178,7 @@ impl Draw<'_> {
     fn stage(&mut self, r: RectF, k: f32, view: View) {
         self.desk(r, 18.0);
         let c = self.sample(|_| {});
-        self.island_on(r, 18.0, k, &c, view, 1.0);
+        self.island_on(r, r, 18.0, k, &c, view, 1.0);
     }
 
     fn colors(&mut self, r: RectF) {

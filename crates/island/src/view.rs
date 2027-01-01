@@ -349,7 +349,7 @@ fn closed_width(m: &Model, cfg: &Config) -> f32 {
     if cfg.island.style == Style::Notch { w.max(NOTCH_W) } else { w }
 }
 
-/// "1 sa 12 dk · 141 FPS"
+/// "1 sa 12 dk, 141 FPS"
 fn played(minutes: u32, fps: Option<u32>, tr: Tr) -> String {
     let mut s = String::new();
     if minutes >= 60 {
@@ -359,7 +359,7 @@ fn played(minutes: u32, fps: Option<u32>, tr: Tr) -> String {
         s += &format!("{} {}", minutes % 60, tr.get("unit.min"));
     }
     let s = s.trim_end().to_string();
-    fps.map_or(s.clone(), |n| format!("{s} · {n} FPS"))
+    fps.map_or(s.clone(), |n| format!("{s}, {n} FPS"))
 }
 
 /// The strip's parts, with the room each takes whatever its number.
@@ -457,6 +457,9 @@ const CPU: [Rgba; 2] = [Rgba::rgb(0x5AC8FA), Rgba::rgb(0x0B7AD1)];
 const MEMORY: [Rgba; 2] = [Rgba::rgb(0xBF9BFF), Rgba::rgb(0x8B4FE0)];
 const GPU: [Rgba; 2] = [Rgba::rgb(0xFF9F6E), Rgba::rgb(0xD9480F)];
 const DISK: [Rgba; 2] = [Rgba::rgb(0xFFD166), Rgba::rgb(0xA66A00)];
+const HOT: [Rgba; 2] = [Rgba::rgb(0xFF7A66), Rgba::rgb(0xC92A1E)];
+/// From here on a meter of the overview is a warning.
+const NEARLY_FULL: f32 = 85.0;
 const NET: [Rgba; 2] = [Rgba::rgb(0x63E6A5), Rgba::rgb(0x15803D)];
 
 /// Words on top of `c`.
@@ -1422,8 +1425,12 @@ impl Look<'_> {
         self.leading_card(cards[0], Tab::Calendar, s, hits);
         let c = cards[0].inset(14.0);
         let time = m.moment.clock(self.cfg.general.clock_24h, false);
-        // As large as it goes beside the weather.
-        let style = TextStyle::new(if self.cfg.general.clock_24h { 42.0 } else { 30.0_f32 }.min((c.w - 27.0) / rolled_width(&time, 1.0)), 700);
+        // As large as it goes, beside the weather where there is some.
+        let style = TextStyle::new(
+            if self.cfg.general.clock_24h { if self.no_sky() { 50.0 } else { 42.0 } } else { 30.0_f32 }
+                .min((c.w - if self.no_sky() { 0.0 } else { 27.0 }) / rolled_width(&time, 1.0)),
+            700,
+        );
         self.roll("big clock", &time, RectF::new(c.x, c.y - 4.0, c.w, 48.0), style, t.ink, s);
         let d = m.moment.date;
         s.text(self.tr.get(day_key(d.weekday())), RectF::new(c.x, c.y + 48.0, c.w, 18.0), TextStyle::new(13.5, 600), t.accent);
@@ -1435,11 +1442,14 @@ impl Look<'_> {
         let gone = d.day_of_year();
         let y = c.bottom() - 40.0;
         let typing_place = self.weather_corner(c, s, hits);
-        let asks = m.weather.is_none() && (self.cfg.weather.place.is_empty() || m.weather_said.is_some());
+        let asks = self.no_sky();
         if typing_place {
         } else if m.weather.is_some() {
             self.days_ahead(c, s);
         } else if asks {
+            if m.weather_said.is_none() {
+                self.this_week(RectF::new(c.x - 3.0, c.y + 90.0, c.w + 6.0, 34.0), s);
+            }
             self.ask_weather(c, s, hits);
         } else {
             s.text(self.tr.get("cal.year").replace("%d", &gone.to_string()), RectF::new(c.x, y, c.w, 16.0), TextStyle::new(11.5, 600), t.ink);
@@ -1454,24 +1464,26 @@ impl Look<'_> {
         self.land(s, from, 0);
         let from = s.cmds.len();
         self.leading_card(cards[1], Tab::System, s, hits);
-        let c = cards[1].inset(10.0);
+        let c = cards[1].inset(14.0);
         let now = &m.monitor.now;
         let disk = now.disk.filter(|d| d.1 > 0).map(|(free, all)| (1.0 - free as f32 / all as f32) * 100.0);
-        let meters = [("sys.cpu", now.cpu, CPU), ("sys.memory", now.memory_percent(), MEMORY), ("sys.gpu", now.gpu, GPU), ("sys.disk", disk, DISK)];
-        let (cw, ch) = (c.w / 2.0, c.h / 2.0);
-        for (i, (name, v, color)) in meters.into_iter().enumerate() {
-            let cell = RectF::new(c.x + (i % 2) as f32 * cw, c.y + (i / 2) as f32 * ch, cw, ch);
-            let r = ((cw - 14.0).min(ch - 24.0) / 2.0).clamp(16.0, 34.0) - 2.5;
-            let (cx, cy) = (cell.cx(), cell.y + (ch - 18.0) / 2.0);
-            // It sweeps up as it comes in, one after the other.
-            let part = self.ease.from(key(("meter", i)), 0.0, v.unwrap_or(0.0) / 100.0).clamp(0.0, 1.0);
-            self.ring(cx, cy, r, 5.0, part, self.hue(color), 0.0, s);
-            let at = RectF::new(cx - r, cy - 10.0, 2.0 * r, 20.0);
+        let meters = [("sys.cpu", now.cpu), ("sys.memory", now.memory_percent()), ("sys.gpu", now.gpu), ("sys.disk", disk)];
+        // One under the other, in the theme's own colour: what is nearly full
+        // is the one that stands out.
+        let (high, line) = (c.h / 4.0, TextStyle::new(12.5, 600));
+        for (i, (name, v)) in meters.into_iter().enumerate() {
+            let row = RectF::new(c.x, c.y + i as f32 * high, c.w, high);
+            let full = v.is_some_and(|v| v >= NEARLY_FULL);
+            let words = RectF::new(row.x, row.cy() - 15.0, row.w, 18.0);
+            s.text(self.tr.get(name), RectF { w: words.w - 46.0, ..words }, line, t.dim());
             match v {
-                Some(v) => motion::roll_centered(self.ease, name, &self.tr.percent(v), at.inset(3.0), TextStyle::new(12.5, 700), t.ink, s),
-                None => s.text("–", at, label.center(), t.dim()),
+                Some(v) => motion::roll_right(self.ease, name, &self.tr.percent(v), words, TextStyle::new(13.5, 700), t.ink, s),
+                None => s.text("–", words, line.right(), t.dim()),
             }
-            s.text(self.tr.get(name), RectF::new(cell.x - 2.0, cy + r + 5.0, cell.w + 4.0, 15.0), TextStyle::new(10.5, 600).center(), t.dim());
+            // It runs in from the left, one after the other.
+            let part = self.ease.from(key(("meter", i)), 0.0, v.unwrap_or(0.0) / 100.0).clamp(0.0, 1.0);
+            let color = if full { self.hue(HOT) } else { t.accent };
+            self.track_line(RectF::new(row.x, words.bottom() + 4.0, row.w, 5.0), part, color, s);
         }
 
         // A timer, one click away.
@@ -1502,6 +1514,31 @@ impl Look<'_> {
         self.land(s, from, 2);
     }
 
+    /// The seven days of this week, today's with a sign on it.
+    fn this_week(&self, r: RectF, s: &mut Scene) {
+        let t = self.t;
+        let today = self.model.moment.date;
+        let (at, wide) = (today.weekday(), r.w / 7.0);
+        let mut day = (0..at).fold(today, |d, _| d.before());
+        for d in 0..7 {
+            let cell = RectF::new(r.x + d as f32 * wide, r.y, wide, r.h);
+            let here = d == at;
+            if here {
+                s.fill(RectF::new(cell.cx() - 11.0, cell.y + 12.0, 22.0, 22.0), 11.0, t.accent);
+            }
+            s.text(self.tr.get(day_short_key(d)), RectF { h: 12.0, ..cell }, TextStyle::new(9.5, 600).center(), t.dim());
+            let ink = if here {
+                ink_on(t.accent)
+            } else if d < at {
+                t.faint()
+            } else {
+                t.ink
+            };
+            s.text(day.day.to_string(), RectF::new(cell.x, cell.y + 12.0, cell.w, 22.0), TextStyle::new(11.5, 600).center(), ink);
+            day = day.next();
+        }
+    }
+
     /// A card of the overview that leads to its tab, where there is one. What
     /// lies on it comes later, and before it.
     fn leading_card(&self, r: RectF, tab: Tab, s: &mut Scene, hits: &mut Hits) {
@@ -1530,7 +1567,7 @@ impl Look<'_> {
         s.text(today.day.to_string(), RectF::new(left.x - 2.0, left.y, left.w, 72.0), TextStyle::new(68.0, 700), t.ink);
         s.text(self.tr.get(day_key(today.weekday())), RectF::new(left.x, left.y + 76.0, left.w, 22.0), TextStyle::new(17.0, 700), t.accent);
         let week = if self.tr.is_turkish() { format!("{}. hafta", today.week()) } else { format!("Week {}", today.week()) };
-        s.text(format!("{}  ·  {week}", self.tr.get("cal.today.w")), RectF::new(left.x, left.y + 100.0, left.w, 18.0), TextStyle::new(12.5, 600), t.dim());
+        s.text(format!("{}, {week}", self.tr.get("cal.today.w")), RectF::new(left.x, left.y + 100.0, left.w, 18.0), TextStyle::new(12.5, 600), t.dim());
         s.text(self.tr.get("cal.year").replace("%d", &today.day_of_year().to_string()), RectF::new(left.x, left.y + 119.0, left.w, 18.0), TextStyle::new(12.5, 400), t.dim());
         if self.month != 0 {
             let label = self.tr.get("cal.today");

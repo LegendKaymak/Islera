@@ -175,7 +175,7 @@ impl Status {
         let weather = m.weather.as_ref().map(|w| {
             let warm = hdx_core::weather::degrees(w.now, hdx_core::weather::fahrenheit(cfg.weather.unit, &w.country));
             let place = if w.place.is_empty() { tr.get("wx.here") } else { &w.place };
-            (sky_icon(w.sky, w.is_day), warm, format!("{} · {place}", tr.get(w.words)))
+            (sky_icon(w.sky, w.is_day), warm, format!("{}, {place}", tr.get(w.words)))
         });
         Self {
             clock: m.moment.clock(cfg.general.clock_24h, false),
@@ -940,7 +940,7 @@ impl Dock {
                 Slot::Clock => tr.get("dock.notices").to_string(),
                 Slot::App(a) => {
                     if let Some(p) = m.progress(&m.apps[a]).filter(|p| p.goes != Goes::Busy) {
-                        more = format!(" · {}", tr.percent(p.part * 100.0));
+                        more = format!(", {}", tr.percent(p.part * 100.0));
                     }
                     m.apps[a].name.clone()
                 }
@@ -1598,7 +1598,7 @@ mod tests {
             news: false,
             clock: "21:47".into(),
             date: "16 Ara".into(),
-            weather: Some((Icon::Rain, "9°".into(), "Yağmurlu · İzmir".into())),
+            weather: Some((Icon::Rain, "9°".into(), "Yağmurlu, İzmir".into())),
             volume: Some(Volume { level: 0.4, muted: false }),
             online: true,
             battery: Some(Battery { percent: 82, plugged: false }),

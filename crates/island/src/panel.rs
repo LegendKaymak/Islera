@@ -389,7 +389,7 @@ impl Panel {
 
         let foot = self.foot(body, t, top);
         if let Some(b) = m.battery {
-            let words = format!("{}{}", tr.percent(f32::from(b.percent)), if b.plugged { format!(" · {}", tr.get("qs.charging")) } else { String::new() });
+            let words = format!("{}{}", tr.percent(f32::from(b.percent)), if b.plugged { format!(", {}", tr.get("qs.charging")) } else { String::new() });
             top.icon(Icon::Bolt, RectF::new(foot.x, foot.y, 20.0, foot.h), 14.0, if b.plugged { t.accent } else { t.dim() });
             top.text(words, RectF::new(foot.x + 24.0, foot.y, 200.0, foot.h), TextStyle::new(12.5, 600), t.dim());
         }

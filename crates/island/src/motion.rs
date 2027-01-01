@@ -68,6 +68,12 @@ pub(crate) fn roll_centered(ease: &Eases, name: &str, text: &str, r: RectF, mut 
     roll(ease, name, text, RectF { x: r.cx() - w / 2.0, w, ..r }, style, color, s);
 }
 
+/// The same, ending where `r` ends.
+pub(crate) fn roll_right(ease: &Eases, name: &str, text: &str, r: RectF, style: TextStyle, color: Rgba, s: &mut Scene) {
+    let w = rolled_width(text, style.size);
+    roll(ease, name, text, RectF { x: r.right() - w, w, ..r }, style, color, s);
+}
+
 /// A sign that changes: the old one shrinks away, a pen draws the new one.
 pub(crate) fn sign(ease: &Eases, name: impl Hash, icon: Icon, r: RectF, size: f32, color: Rgba, s: &mut Scene) {
     let Some((old, k)) = ease.turn(key(("sign", name)), icon as u64) else { return s.icon(icon, r, size, color) };

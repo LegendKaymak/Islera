@@ -565,20 +565,16 @@ impl Draw<'_> {
 
     /// A bit of desktop, for an island to lie on.
     pub fn desk(&mut self, r: RectF, radius: f32) {
-        let s = &mut self.s;
-        s.fill(r, radius, Paint::Linear { from: (r.x, r.y), to: (r.right(), r.bottom()), a: Rgba::rgb(0x274B8F), b: Rgba::rgb(0xB5557A) });
-        let reach = r.w.max(r.h);
-        for (x, y, k, c) in [(0.12, 1.0, 0.55, 0x2EC4B6), (0.85, 0.1, 0.5, 0xFFB27A), (0.5, 1.1, 0.42, 0x7B4DE8)] {
-            s.fill(r, radius, Paint::Glow { at: (r.x + r.w * x, r.y + r.h * y), r: reach * k, color: Rgba::rgb(c).alpha(0.75) });
-        }
+        self.s.seaside(r, radius);
     }
 
     /// The program's sign on that desk, growing out of a dot, with its drop
     /// beside it; and its name.
     fn hero(&mut self, r: RectF, radius: f32) {
-        self.desk(r, radius);
+        self.s.seaside_aside(r, radius);
         // White words read on every part of it.
-        self.s.fill(r, radius, Rgba::BLACK.alpha(0.34));
+        let (dark, clear) = (Rgba::BLACK.alpha(0.5), Rgba::BLACK.alpha(0.06));
+        self.s.fill(r, radius, Paint::Linear { from: (r.x + r.w * 0.45, 0.0), to: (r.x + r.w * 0.82, 0.0), a: dark, b: clear });
         let grows = |late: f32, k: f32| ((k - late) / (1.0 - late)).clamp(0.0, 1.0);
         let k = self.ease.from(key("hero"), 0.0, 1.0);
         let accent = readable_on(self.t.accent, Rgba::BLACK);
@@ -604,8 +600,10 @@ impl Draw<'_> {
         s.text(self.tr.get("app.slogan"), words(9.0, 22.0), TextStyle::new(14.0, 500), white.alpha(0.86 * seen));
     }
 
-    /// The real island on that desk, `k` as large, as `cfg` has it.
-    pub fn island_on(&mut self, r: RectF, radius: f32, k: f32, cfg: &Config, face: View, opacity: f32) {
+    /// The real island on that desk, `k` as large, as `cfg` has it. `r` is
+    /// the part of it the island may use.
+    #[allow(clippy::too_many_arguments)]
+    pub fn island_on(&mut self, desk: RectF, r: RectF, radius: f32, k: f32, cfg: &Config, face: View, opacity: f32) {
         let look = lit(resolve(&cfg.appearance, self.found));
         let mut island = Island::default();
         match face {
@@ -620,8 +618,15 @@ impl Draw<'_> {
         island.step(0.0, self.model, cfg, &look, false);
         let f = island.frame(self.model, cfg, &look, self.tr);
         let (w, _) = Island::canvas(cfg);
+        let x = r.cx() - w * k / 2.0;
         self.s.push(r, radius, opacity);
-        self.s.place(&f.scene, k, r.cx() - w * k / 2.0, r.y);
+        // Glass blurs what is behind it, which nothing does in here.
+        if matches!(f.backdrop, Backdrop::Blur | Backdrop::Liquid) {
+            let off = if f.hangs { f.radius } else { 0.0 };
+            let b = f.body;
+            self.s.seaside_frosted(desk, RectF::new(x + b.x * k, r.y + (b.y - off) * k, b.w * k, (b.h + off) * k), f.radius * k);
+        }
+        self.s.place(&f.scene, k, x, r.y);
         self.s.pop();
     }
 
@@ -696,7 +701,7 @@ impl Draw<'_> {
                 let r = RectF::new(LEFT, y, WIDTH, 190.0);
                 self.desk(r, 14.0);
                 let c = self.sample(|_| {});
-                self.island_on(r, 14.0, 0.62, &c, View::Open, 1.0);
+                self.island_on(r, r, 14.0, 0.62, &c, View::Open, 1.0);
                 r.bottom() + 12.0
             }
             Kind::Play => {
@@ -709,7 +714,7 @@ impl Draw<'_> {
                         self.s.place(&s, k, r.cx() - Island::canvas(&c).0 * k / 2.0, r.y);
                         self.s.pop();
                     }
-                    None => self.island_on(r, 14.0, k, &c, View::Open, 1.0),
+                    None => self.island_on(r, r, 14.0, k, &c, View::Open, 1.0),
                 }
                 let b = RectF::new(r.right() - 46.0, r.bottom() - 46.0, 34.0, 34.0);
                 let from = self.s.cmds.len();
@@ -781,12 +786,12 @@ impl Draw<'_> {
                 c.island.show_battery = false;
                 c.island.show_seconds = false;
             });
-            self.island_on(d, 11.0, 0.9, &cfg, View::Resting, 1.0);
+            self.island_on(d, d, 11.0, 0.9, &cfg, View::Resting, 1.0);
             if style == Style::Hyper && !Island::busy(self.model, &cfg) {
                 // What the line becomes when it is needed.
                 let low = RectF { y: d.y + desk * 0.4, h: desk * 0.6, ..d };
                 self.s.icon(Icon::Down, RectF::new(d.cx() - 8.0, d.y + desk * 0.22, 16.0, 16.0), 14.0, Rgba::WHITE.alpha(0.75));
-                self.island_on(low, 11.0, 0.9, &cfg, View::Out, 0.8);
+                self.island_on(d, low, 11.0, 0.9, &cfg, View::Out, 0.8);
             }
             let name = RectF::new(c.x + 16.0, d.bottom() + 12.0, w - 56.0, 22.0);
             self.s.text(self.tr.get(style.key()), name, TextStyle::new(15.0, 700), t.ink);
@@ -966,6 +971,9 @@ impl Draw<'_> {
             self.desk(r, 12.0);
             let look = lit(resolve(&Appearance { theme: id, custom: self.cfg.appearance.custom.clone(), ..Default::default() }, &Found::default()));
             let island = RectF::new(r.cx() - 41.0, r.y + 14.0, 82.0, 28.0);
+            if matches!(look.backdrop, Backdrop::Blur | Backdrop::Liquid) {
+                self.s.seaside_frosted(r, island, look.radius.min(14.0));
+            }
             self.s.body(island, look.radius.min(14.0), &look, 7.0);
             self.s.text("21:47", RectF::new(island.x + 13.0, island.y, 40.0, island.h), TextStyle::new(12.0, 600), look.ink);
             self.s.circle(island.right() - 16.0, island.cy(), 4.5, look.accent);

@@ -12,6 +12,7 @@ pub mod path;
 #[cfg(feature = "preview")]
 pub mod preview;
 pub mod scene;
+mod seaside;
 
 pub use drop::Drop;
 pub use icons::Icon;
